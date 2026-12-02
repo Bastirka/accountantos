@@ -11,3 +11,11 @@ test('DOM identifiers are unique',()=>{
  const duplicates=[...counts].filter(([,count])=>count>1).map(([id])=>id);
  assert.deepEqual(duplicates,[]);
 });
+
+test('receipt OCR supports PDF first-page rendering',()=>{
+ assert.match(html,/async function ocrSource\(doc\)/);
+ assert.match(html,/pdfjs\.getDocument\(\{data:await response\.arrayBuffer\(\)\}\)/);
+ assert.match(html,/pdf\.getPage\(1\)/);
+ assert.match(html,/worker\.recognize\(await ocrSource\(doc\)\)/);
+ assert.doesNotMatch(html,/ocr\.disabled=!selected\.url\|\|selected\.type==='application\/pdf'/);
+});
