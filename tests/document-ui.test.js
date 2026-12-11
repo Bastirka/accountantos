@@ -28,3 +28,5 @@ test('document removal requires confirmation and retains stored file metadata',(
  assert.match(html,/doc\.createdTransactionId\|\|doc\.status==='ready'/);
  assert.match(html,/documents\.filter\(d=>!d\.archived\)/);
 });
+
+test('OCR failed save restores previous extracted data',async()=>{const doc={id:'d',url:'blob:test',type:'image/png',ocrText:'old',extracted:{total:'10'}};const nodes={};let synced=false,terminated=false;const ctx=vm.createContext({documents:[doc],selectedDocumentId:'d',ocrBusy:false,$:id=>nodes[id]??(nodes[id]={}),window:{Tesseract:{createWorker:async()=>({recognize:async()=>({data:{text:'new'}}),terminate:async()=>{terminated=true}})}},parseReceiptText:()=>({total:'20'}),saveDocumentState:async()=>{throw Error('save failed')},syncDocumentsToDb:()=>{synced=true},msg:()=>{},renderDocuments:()=>{}});vm.runInContext(source.slice(0,source.indexOf('\n}')+2)+';globalThis.run=runDocumentOcr',ctx);await ctx.run();assert.equal(doc.ocrText,'old');assert.equal(doc.extracted.total,'10');assert.ok(synced&&terminated);assert.equal(ctx.ocrBusy,false)});
