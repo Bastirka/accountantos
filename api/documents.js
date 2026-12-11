@@ -8,7 +8,8 @@ function safeName(name){return String(name||'document').normalize('NFKC').replac
 async function ensureBucket(db){
  const {data,error}=await db.storage.listBuckets();
  if(error)throw error;
- if(data?.some(b=>b.name===BUCKET))return;
+ const existing=data?.find(b=>b.name===BUCKET);
+ if(existing){if(existing.public!==false)bad('Document storage is not private',503);return;}
  const created=await db.storage.createBucket(BUCKET,{public:false,fileSizeLimit:MAX_BYTES,allowedMimeTypes:[...ALLOWED]});
  if(created.error&&!/already exists/i.test(created.error.message))throw created.error;
 }
@@ -28,7 +29,7 @@ export default async function handler(req,res){
    const {name,type,size,company}=req.body||{};
    if(!ALLOWED.has(type))bad('Atbalstīti tikai JPG, PNG un PDF faili.');
    if(!Number.isInteger(size)||size<1||size>MAX_BYTES)bad('Fails pārsniedz 10 MB limitu.');
-   if(typeof company!=='string'||!company||company.length>100)bad('Invalid company');
+   if(typeof company!=='string'||!company||company.length>100||!/^[a-zA-Z0-9_-]+$/.test(company))bad('Invalid company');
    const {data:workspace,error:workspaceError}=await db.from('workspaces').select('payload').eq('user_id',user.id).maybeSingle();
    if(workspaceError)throw workspaceError;
    if(!workspace?.payload?.companies?.some(item=>item?.id===company))bad('Company not found',404);
