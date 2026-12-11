@@ -1,3 +1,4 @@
+import {validateAllocations} from '../lib/reconciliation.js';
 import {authorized,admin,account,handleError,stripe,tierFromPrice} from './_lib.js';
 const limits={starter:3,professional:15,agency:50};
 const empty=()=>({companies:[],current:'',transactions:[],invoices:[],documents:[]});
@@ -40,7 +41,6 @@ export default async function handler(req,res){
   if(req.method==='GET')return res.status(200).json({payload:current,updatedAt:workspaceResult.data?.updated_at||null,tier:tier||'evaluation',companyLimit});
   if(companyLimit===0)return res.status(403).json({error:'Subscription plan not recognized'});
   const next=validate(req.body?.payload);
-  const {validateAllocations}=await import('../lib/reconciliation.js');
   if(!validateAllocations(next))return res.status(409).json({error:'Invalid payment allocation or duplicate record'});
   const documentIds=new Set(),paths=new Set();
   for(const d of next.documents){
