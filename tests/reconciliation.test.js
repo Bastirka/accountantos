@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {remaining,canAllocate,validateAllocations} from '../lib/reconciliation.js';
+const i={id:'i',company:'a',total:121};
+const t={id:'t',company:'a',amount:60,reviewStatus:'approved',matchedInvoiceId:'i'};
+test('partial payments reduce balance',()=>{assert.equal(remaining(i,[t]),6100);assert.ok(canAllocate({...t,id:'t2',amount:61},i,[t]))});
+test('overpayment and cross-company allocation rejected',()=>{assert.equal(canAllocate({...t,id:'t2',amount:62},i,[t]),false);assert.equal(canAllocate({...t,company:'b'},i,[]),false)});
+test('duplicate ids and document sources rejected',()=>{assert.equal(validateAllocations({invoices:[i],transactions:[t,t]}),false);assert.equal(validateAllocations({invoices:[i],transactions:[{...t,sourceDocumentId:'d'},{...t,id:'t2',sourceDocumentId:'d'}]}),false)});
+test('approved allocations cannot exceed invoice total',()=>{assert.equal(validateAllocations({invoices:[i],transactions:[t,{...t,id:'t2',amount:62}]}),false);assert.equal(validateAllocations({invoices:[i],transactions:[t,{...t,id:'t2',amount:61}]}),true)});
+test('unapproved or missing invoice links rejected',()=>{assert.equal(validateAllocations({invoices:[i],transactions:[{...t,reviewStatus:'pending'}]}),false);assert.equal(validateAllocations({invoices:[],transactions:[t]}),false)});
