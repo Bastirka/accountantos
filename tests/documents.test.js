@@ -8,11 +8,11 @@ const source=fs.readFileSync(new URL('../api/documents.js',import.meta.url),'utf
  .replace(/^import .*;\s*$/gm,'')
  .replace('export default async function handler','async function handler');
 
-async function request({user='alice',body={},method='POST',isPublic=false}={}){
+async function request({user='alice',body={},method='POST',isPublic=false,limit=10485760,mimes=['image/jpeg','image/png','application/pdf']}={}){
  const calls=[];
  const db={
  storage:{
- listBuckets:async()=>({data:[{name:'documents',public:isPublic}]}),
+ listBuckets:async()=>({data:[{name:'documents',public:isPublic,file_size_limit:limit,allowed_mime_types:mimes}]}),
  from:()=>({
  createSignedUploadUrl:async path=>{calls.push(path);return {data:{token:'test'}}},
  createSignedUrl:async path=>{calls.push(path);return {data:{signedUrl:'test-url'}}}
@@ -36,3 +36,5 @@ test('valid upload is scoped to user and company',async()=>{const r=await reques
 test('foreign document download denied',async()=>{const r=await request({user:'bob',body:{action:'download',path:'alice/c1/receipt.jpg'}});assert.equal(r.code,403);assert.equal(r.calls.length,0)});
 test('unregistered own document denied',async()=>assert.equal((await request({body:{action:'download',path:'alice/c1/unknown.jpg'}})).code,404));
 test('registered own document allowed',async()=>assert.equal((await request({body:{action:'download',path:'alice/c1/receipt.jpg'}})).code,200));
+
+test('misconfigured private bucket fails closed',async()=>{for(const opts of [{limit:20000000},{mimes:['image/jpeg','text/html']},{limit:null}]){const r=await request({body:upload,...opts});assert.equal(r.code,503);assert.equal(r.calls.length,0)}});
