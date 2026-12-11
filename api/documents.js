@@ -9,9 +9,9 @@ async function ensureBucket(db){
  const {data,error}=await db.storage.listBuckets();
  if(error)throw error;
  const existing=data?.find(b=>b.name===BUCKET);
- if(existing){if(existing.public!==false)bad('Document storage is not private',503);return;}
+ if(existing){if(existing.public!==false||Number(existing.file_size_limit)!==MAX_BYTES||!Array.isArray(existing.allowed_mime_types)||existing.allowed_mime_types.length!==ALLOWED.size||!existing.allowed_mime_types.every(t=>ALLOWED.has(t)))bad('Document storage is not private',503);return;}
  const created=await db.storage.createBucket(BUCKET,{public:false,fileSizeLimit:MAX_BYTES,allowedMimeTypes:[...ALLOWED]});
- if(created.error&&!/already exists/i.test(created.error.message))throw created.error;
+ if(created.error){if(!/already exists/i.test(created.error.message))throw created.error;bad('Storage initialization conflict; retry',503);}
 }
 async function workspaceHasPath(db,userId,path){
  const {data,error}=await db.from('workspaces').select('payload').eq('user_id',userId).maybeSingle();
