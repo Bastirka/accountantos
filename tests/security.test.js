@@ -1,3 +1,4 @@
+import {validateAllocations} from '../lib/reconciliation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,7 +18,7 @@ const supabase=()=>({from:()=>({
  update:record=>({eq:(_key,userId)=>({eq:(_key2,old)=>({select:()=>({maybeSingle:async()=>{const prev=datasets.get(userId);if(!prev||prev.updated_at!==old)return{data:null,error:null};datasets.set(userId,{...prev,...record});return{data:{updated_at:record.updated_at},error:null}}})})})})
 })});
 const ctx=vm.createContext({
- Buffer,Date,Promise,Set,JSON,Number,Object,Error,
+ Buffer,Date,Promise,Set,JSON,Number,Object,Error,validateAllocations,
  authorized:async req=>{const id=req.headers?.authorization?.match(/^Bearer (.+)$/)?.[1];if(!id)throw Object.assign(new Error('Sign in required'),{httpStatus:401});return{id}},
  admin:supabase,
  account:async id=>billingState,
