@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {calculateVat} from '../lib/vat.js';
+test('standard VAT from net',()=>assert.deepEqual(calculateVat(10000,21),{net:10000,vat:2100,gross:12100}));
+test('VAT extracted from gross',()=>assert.deepEqual(calculateVat(12100,21,'gross'),{net:10000,vat:2100,gross:12100}));
+test('reduced and zero rates',()=>{for(const rate of [0,5,12])assert.equal(calculateVat(10000,rate).vat,rate*100)});
+test('credit notes round symmetrically',()=>assert.deepEqual(calculateVat(-50,21),{net:-50,vat:-11,gross:-61}));
+test('reject invalid inputs',()=>{assert.throws(()=>calculateVat(1.5,21));assert.throws(()=>calculateVat(100,99));assert.throws(()=>calculateVat(100,21,'bad'))});
