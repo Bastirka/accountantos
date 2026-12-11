@@ -90,3 +90,15 @@ test('Workspace rejects malformed invoice values',async()=>{
  const base=payload(1);base.invoices=[{id:'i1',company:'c0',number:'INV-1',partner:'Test',total:null,date:'2026-11-24'}];
  assert.equal((await request('bad-invoice','PUT',{payload:base,updatedAt:null})).code,400);
 });
+
+test('document archive ownership and booked record protections',async()=>{
+ const p=payload(1);p.documents=[{id:'d1',company:'c0',name:'receipt.jpg',type:'image/jpeg',size:100,storagePath:'archive-user/c0/d1.jpg',status:'review'}];
+ const first=await request('archive-user','PUT',{payload:p,updatedAt:null});assert.equal(first.code,200);
+ const write=async next=>request('archive-user','PUT',{payload:next,updatedAt:datasets.get('archive-user').updated_at});
+ const archived=structuredClone(p);archived.documents[0].archived=true;assert.equal((await write(archived)).code,200);
+ assert.equal((await write(p)).code,200);
+ const foreign=structuredClone(p);foreign.documents[0].storagePath='other/c0/d1.jpg';assert.equal((await write(foreign)).code,400);
+ const removed=structuredClone(p);removed.documents=[];assert.equal((await write(removed)).code,409);
+ const booked=structuredClone(p);booked.documents[0].status='ready';assert.equal((await write(booked)).code,200);
+ const bypass=structuredClone(p);bypass.documents[0].archived=true;assert.equal((await write(bypass)).code,409);
+});
