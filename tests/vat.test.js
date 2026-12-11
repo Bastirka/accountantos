@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculateVat,parseMoneyCents,summarizeDocumentVat} from '../lib/vat.js';
+import {calculateVat,parseMoneyCents,summarizeDocumentVat,vatSummaryCsv} from '../lib/vat.js';
 test('standard VAT from net',()=>assert.deepEqual(calculateVat(10000,21),{net:10000,vat:2100,gross:12100}));
 test('VAT extracted from gross',()=>assert.deepEqual(calculateVat(12100,21,'gross'),{net:10000,vat:2100,gross:12100}));
 test('reduced and zero rates',()=>{for(const rate of [0,5,12])assert.equal(calculateVat(10000,rate).vat,rate*100)});
@@ -11,4 +11,10 @@ test('money parser rejects empty and ambiguous values',()=>{assert.equal(parseMo
 test('monthly summary isolates company and excludes invalid or unreviewed records',()=>{
  const d={company:'a',status:'ready',vatDate:'2026-12-01',extracted:{net:'100',vat:'21',total:'121'}};
  assert.deepEqual(summarizeDocumentVat([d,{...d,company:'b'},{...d,archived:true},{...d,status:'review'},{...d,vatDate:'2026-11-01'},{...d,extracted:{...d.extracted,total:'120'}}],'a','2026-12'),{net:10000,vat:2100,gross:12100,count:1,excluded:1});
+});
+
+test('VAT export uses Latvian decimal formatting and UTF-8 BOM',()=>{
+ const csv=vatSummaryCsv({net:10000,vat:2100,gross:12100,count:1,excluded:0},'2026-12');
+ assert.equal(csv.charCodeAt(0),0xfeff);assert.ok(csv.includes('2026-12;100,00;21,00;121,00;1;0'));
+ assert.throws(()=>vatSummaryCsv({},'2026-13'));
 });
