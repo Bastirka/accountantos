@@ -95,7 +95,7 @@ async function runDocumentOcr(){
    text=pages.join('\n\n');
   }else{text=await recognize(doc.url)}
   if(!documents.includes(doc))return;
-  doc.ocrText=text.trim();doc.extracted=parseReceiptText(doc.ocrText);await saveDocumentState();
+  const previous={ocrText:doc.ocrText,extracted:doc.extracted};doc.ocrText=text.trim();doc.extracted=parseReceiptText(doc.ocrText);try{await saveDocumentState()}catch(error){Object.assign(doc,previous);syncDocumentsToDb();throw error}
   progress(doc.ocrText?'Teksts nolasīts':'Teksts netika atrasts');renderDocuments();
  }catch(error){progress('OCR kļūda');msg('Neizdevās nolasīt dokumentu: '+error.message,true)}
  finally{try{if(worker)await worker.terminate()}finally{try{if(pdf)await pdf.destroy()}finally{ocrBusy=false;const current=documents.find(d=>d.id===selectedDocumentId);$('runOcr').disabled=!current?.url}}}
@@ -234,10 +234,10 @@ $('import').onclick=async()=>{if(!db.current)return msg('Vispirms pievieno uzņ�
  const signature=r=>JSON.stringify(fields.map(k=>String(r[k]??'').trim().toLowerCase()));
  const existing=new Set(db[typ].filter(r=>r.company===db.current).map(signature));
  let duplicates=0;const mapped=[];
- for(const record of records){const amount=Number(String(record[numeric]||'').replace(/\s/g,'').replace(',','.'));if(!Number.isFinite(amount)||!String(record[numeric]||'').trim())throw Error('Nederīga summa: '+record[numeric]);
+ for(const record of records){const amountCents=parseMoneyCents(record[numeric]);const amount=amountCents===null?NaN:amountCents/100;if(!Number.isFinite(amount))throw Error('Nederīga summa: '+record[numeric]);
  if(!record.date||!/^\d{4}-\d{2}-\d{2}$/.test(record.date))throw Error('Datuma formātam jābūt YYYY-MM-DD');
  const [yy,mm,dd]=record.date.split('-').map(Number),parsed=new Date(Date.UTC(yy,mm-1,dd));if(parsed.getUTCFullYear()!==yy||parsed.getUTCMonth()!==mm-1||parsed.getUTCDate()!==dd)throw Error('Nederīgs kalendāra datums: '+record.date);
- const record2={...record,[numeric]:Math.round((amount+Number.EPSILON)*100)/100};if(typ==='invoices'){const direction=String(record.direction||'').trim().toLowerCase();if(direction&&!['purchase','sale'].includes(direction))throw Error('Rēķina virziens: purchase vai sale');if(direction)record2.direction=direction;else delete record2.direction;}else{const bankId=String(record.bankTransactionId||'').trim();if(bankId)record2.bankTransactionId=bankId;else delete record2.bankTransactionId;}const id=signature(record2);if(record2.bankTransactionId&&[...db.transactions,...mapped].some(t=>t.company===db.current&&t.bankTransactionId===record2.bankTransactionId)){duplicates++;continue}if(existing.has(id)){duplicates++;continue}existing.add(id);mapped.push({...record2,company:db.current,id:crypto.randomUUID()})}
+ const record2=Object.fromEntries(fields.map(k=>[k,k===numeric?amount:record[k]]));if(typ==='invoices'){const direction=String(record.direction||'').trim().toLowerCase();if(direction&&!['purchase','sale'].includes(direction))throw Error('Rēķina virziens: purchase vai sale');if(direction)record2.direction=direction;else delete record2.direction;}else{const bankId=String(record.banktransactionid||'').trim();if(bankId)record2.bankTransactionId=bankId;else delete record2.bankTransactionId;}const id=signature(record2);if(record2.bankTransactionId&&[...db.transactions,...mapped].some(t=>t.company===db.current&&t.bankTransactionId===record2.bankTransactionId)){duplicates++;continue}if(existing.has(id)){duplicates++;continue}existing.add(id);mapped.push({...record2,company:db.current,id:crypto.randomUUID()})}
  if(!mapped.length)return msg('Jaunu ierakstu nav. Izlaisti '+duplicates+' dublikāti.');
  const previous=structuredClone(db);db[typ].push(...mapped);
  try{await save()}catch(error){db=previous;throw error}
