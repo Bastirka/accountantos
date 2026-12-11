@@ -18,3 +18,5 @@ test('VAT export uses Latvian decimal formatting and UTF-8 BOM',()=>{
  assert.equal(csv.charCodeAt(0),0xfeff);assert.ok(csv.includes('2026-12;100,00;21,00;121,00;1;0'));
  assert.throws(()=>vatSummaryCsv({},'2026-13'));
 });
+
+test('VAT summary rejects impossible calendar dates',()=>{const d={company:'a',status:'ready',vatDate:'2026-02-30',extracted:{net:'100',vat:'21',total:'121'}};assert.deepEqual(summarizeDocumentVat([d],'a','2026-02'),{net:0,vat:0,gross:0,count:0,excluded:1});assert.equal(summarizeDocumentVat([{...d,vatDate:'2028-02-29'}],'a','2028-02').count,1)});
