@@ -40,6 +40,17 @@ export default async function handler(req,res){
   if(req.method==='GET')return res.status(200).json({payload:current,updatedAt:workspaceResult.data?.updated_at||null,tier:tier||'evaluation',companyLimit});
   if(companyLimit===0)return res.status(403).json({error:'Subscription plan not recognized'});
   const next=validate(req.body?.payload);
+  const documentIds=new Set(),paths=new Set();
+  for(const d of next.documents){
+    if(documentIds.has(d.id)||paths.has(d.storagePath)||!d.storagePath.startsWith(u.id+'/'+d.company+'/')|| (d.archived!==undefined&&typeof d.archived!=='boolean'))return res.status(400).json({error:'Invalid document ownership or metadata'});
+    documentIds.add(d.id);paths.add(d.storagePath);
+    if(d.archived&&(d.status==='ready'||d.createdTransactionId))return res.status(409).json({error:'Reviewed or booked documents cannot be archived'});
+  }
+  for(const old of current.documents||[]){
+    const updated=next.documents.find(d=>d.id===old.id);
+    if(!updated||updated.storagePath!==old.storagePath||updated.company!==old.company)return res.status(409).json({error:'Stored documents cannot be removed or reassigned'});
+    if((old.status==='ready'||old.createdTransactionId)&&(updated.archived||updated.status!==old.status||updated.createdTransactionId!==old.createdTransactionId))return res.status(409).json({error:'Reviewed or booked documents cannot be changed in this way'});
+  }
   if(next.companies.length>companyLimit)return res.status(403).json({error:'Your plan allows up to '+companyLimit+' companies'});
   if(!tier && (next.transactions.length>30||next.invoices.length>30))return res.status(403).json({error:'Evaluation limit: up to 30 transactions and invoices'});
   // Compare-and-swap prevents silent overwrites when two tabs edit the same workspace.
