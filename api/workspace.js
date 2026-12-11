@@ -40,6 +40,8 @@ export default async function handler(req,res){
   if(req.method==='GET')return res.status(200).json({payload:current,updatedAt:workspaceResult.data?.updated_at||null,tier:tier||'evaluation',companyLimit});
   if(companyLimit===0)return res.status(403).json({error:'Subscription plan not recognized'});
   const next=validate(req.body?.payload);
+  const {validateAllocations}=await import('../lib/reconciliation.js');
+  if(!validateAllocations(next))return res.status(409).json({error:'Invalid payment allocation or duplicate record'});
   const documentIds=new Set(),paths=new Set();
   for(const d of next.documents){
     if(documentIds.has(d.id)||paths.has(d.storagePath)||!d.storagePath.startsWith(u.id+'/'+d.company+'/')|| (d.archived!==undefined&&typeof d.archived!=='boolean'))return res.status(400).json({error:'Invalid document ownership or metadata'});
