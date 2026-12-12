@@ -33,3 +33,10 @@ CSV invoices accept optional direction: purchase (negative bank payment) or sale
 - Added `sql/checkout_lock_v1.sql`: a database-enforced, per-user Checkout lease. A parallel request cannot create a second Stripe Checkout session; after the first session is recorded, repeat requests reuse it. Expired Stripe Checkout events release only the matching lock token.
 - Local regression suite: 71/71 passed, including parallel Checkout and expired-session webhook paths. The staging migration was applied to `ejcrausartgysxehixfx`.
 - This is not an end-to-end Stripe result until the new Preview is deployed with staging-only Stripe keys and the synthetic-account scenario is executed. GitHub Actions did not report a status for the previously deployed commit; Vercel reported the Preview as READY.
+
+## 2026-12-12 staging browser evidence
+
+- Created two auto-confirmed synthetic Auth users in `ejcrausartgysxehixfx`; email confirmation was restored immediately afterwards.
+- Fixed a release-blocking Preview defect: the browser had a hardcoded production Supabase reference, so staging users could not authenticate. Commit `8cc681b` replaces it with the deployment's browser-safe `/api/config` values.
+- Verified in the deployed Preview: both synthetic users authenticated; user A saved `Sintētisks A SIA`; after logout/login as user B, that company was not visible; after returning to A, it persisted. This proves the browser-to-staging authentication, write, reload and basic tenant-isolation path.
+- Stripe billing controls remain disabled because this Preview has no staging-only Stripe Sandbox settings. CSV/PDF OCR, invoice/reconciliation, backup/restore and mobile require separate recorded execution before beta approval.
