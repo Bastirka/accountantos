@@ -1,6 +1,8 @@
 # Staging setup
 Use existing accountantos preview deployments from launch-readiness; do not promote. A second Vercel project exists (accountantos-r95z), but its backend isolation is not verified. Do not delete either project.
 Before authenticated testing, configure a separate Supabase project and Stripe test account/keys in Preview only. Verify project references independently; never copy production service credentials. Apply sql/setup.sql only to the new empty database. Restrict preview access. Verify two synthetic users cannot read each other's records.
+
+For the current launch-readiness candidate, apply `sql/checkout_lock_v1.sql` to staging before its Preview deployment. It adds an additive, 24-hour per-user Checkout lock and RPCs used to prevent parallel Checkout sessions; it does not modify workspace, billing, or Auth records.
 ## Smoke test
 Import invoices CSV:
 ```csv

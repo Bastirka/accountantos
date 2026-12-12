@@ -27,3 +27,9 @@ CSV invoices accept optional direction: purchase (negative bank payment) or sale
 3. Execute gates above and record dated evidence, responsible reviewer and pass/fail.
 4. Accountant and security/privacy approval; resolve all blockers.
 5. Explicit owner authorization for merge/deploy and separately for live billing. Roll back on data integrity or isolation failure.
+
+## 2026-12-12 launch-readiness update
+
+- Added `sql/checkout_lock_v1.sql`: a database-enforced, per-user Checkout lease. A parallel request cannot create a second Stripe Checkout session; after the first session is recorded, repeat requests reuse it. Expired Stripe Checkout events release only the matching lock token.
+- Local regression suite: 71/71 passed, including parallel Checkout and expired-session webhook paths. The staging migration was applied to `ejcrausartgysxehixfx`.
+- This is not an end-to-end Stripe result until the new Preview is deployed with staging-only Stripe keys and the synthetic-account scenario is executed. GitHub Actions did not report a status for the previously deployed commit; Vercel reported the Preview as READY.

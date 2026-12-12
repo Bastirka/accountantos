@@ -9,5 +9,8 @@ export function handleError(res,e){const status=e.httpStatus||500;res.status(sta
 export function origin(){return required('APP_URL').replace(/\/$/,'')}
 export async function account(userId){const {data,error}=await admin().from('billing_accounts').select('*').eq('user_id',userId).maybeSingle();if(error)throw error;return data}
 export async function persist(userId,values){const {error}=await admin().from('billing_accounts').upsert({user_id:userId,...values,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(error)throw error}
+export async function claimCheckout(userId,token){const {data,error}=await admin().rpc('claim_checkout_lock',{p_user_id:userId,p_token:token});if(error)throw error;return data?.[0]||data}
+export async function saveCheckoutSession(userId,token,sessionId){const {data,error}=await admin().rpc('save_checkout_session',{p_user_id:userId,p_token:token,p_session_id:sessionId});if(error)throw error;if(!data)throw new Error('Checkout lock expired before session was saved')}
+export async function releaseCheckout(userId,token){const {error}=await admin().rpc('release_checkout_lock',{p_user_id:userId,p_token:token});if(error)throw error}
 export function tierFromPrice(price){for(const tier of ['STARTER','PROFESSIONAL','AGENCY']){if(process.env['STRIPE_PRICE_'+tier]===price)return tier.toLowerCase()}return null}
 export function ready(){return ['SUPABASE_URL','SUPABASE_SECRET_KEY','SUPABASE_PUBLISHABLE_KEY','STRIPE_SECRET_KEY','APP_URL','STRIPE_PRICE_STARTER','STRIPE_PRICE_PROFESSIONAL','STRIPE_PRICE_AGENCY'].every(k=>k==='SUPABASE_SECRET_KEY'?!!(process.env.SUPABASE_SECRET_KEY||(process.env.VERCEL_ENV==='preview'&&process.env.SUPABASE_SECRET)):!!process.env[k])}

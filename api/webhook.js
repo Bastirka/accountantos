@@ -1,4 +1,4 @@
-import {stripe,admin,persist,tierFromPrice} from './_lib.js';
+import {stripe,admin,persist,tierFromPrice,releaseCheckout} from './_lib.js';
 export const config={api:{bodyParser:false}};
 async function raw(req){const parts=[];let size=0;for await(const chunk of req){const part=Buffer.from(chunk);size+=part.length;if(size>1024*1024)throw Error('Webhook body too large');parts.push(part)}return Buffer.concat(parts)}
 async function saveSubscription(subscription){
@@ -37,6 +37,11 @@ export default async function handler(req,res){
    case 'checkout.session.async_payment_succeeded':{
     const session=event.data.object;
     if(session.mode==='subscription'&&session.subscription)await saveSubscription(await stripe().subscriptions.retrieve(session.subscription));
+    break;
+   }
+   case 'checkout.session.expired':{
+    const session=event.data.object;
+    if(session.client_reference_id&&session.metadata?.checkout_lock_token)await releaseCheckout(session.client_reference_id,session.metadata.checkout_lock_token);
     break;
    }
    case 'invoice.paid':
