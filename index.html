@@ -49,7 +49,10 @@ body>aside:not(#newSidebar),body>header:not(#newHeader),body>main:not(#newMain){
 import {remaining,canAllocate,validateAllocations} from "./lib/reconciliation.js";
 import {calculateVat,parseMoneyCents,summarizeDocumentVat,vatSummaryCsv} from "./lib/vat.js";
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.57.0';
-const url='https://hoxwynoxgpayfvbszeeo.supabase.co', key='sb_publishable_c3fDTC-r_g3kFV1pISX8cQ_neNq5Y2s';
+const configResponse=await fetch('/api/config',{cache:'no-store'});
+if(!configResponse.ok)throw Error('Neizdevās ielādēt drošu vides konfigurāciju.');
+const {url,key}=await configResponse.json();
+if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/i.test(url)||typeof key!=='string'||!key.startsWith('sb_publishable_'))throw Error('Nederīga Supabase klienta konfigurācija.');
 const sb=createClient(url,key);const $=id=>document.getElementById(id);
 const emptyExtracted=()=>({merchant:'',date:'',documentNo:'',net:'',vat:'',total:''});
 const demoDocuments=[{id:'doc-demo-1',name:'Rēķins_R-02676.pdf',type:'application/pdf',size:184320,status:'review',added:'22.11.2026',url:'',ocrText:'',extracted:emptyExtracted()},{id:'doc-demo-2',name:'Čeks_CircleK_2811.jpg',type:'image/jpeg',size:942080,status:'ready',added:'22.11.2026',url:'',ocrText:'',extracted:emptyExtracted()}];let documents=[],selectedDocumentId=null,showArchive=false;
