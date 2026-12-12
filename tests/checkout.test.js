@@ -7,7 +7,7 @@ const source=fs.readFileSync(new URL('../api/checkout.js',import.meta.url),'utf8
  .replace(/^import .*;\s*$/gm,'')
  .replace('export default async function handler','async function handler');
 
-function setup(stripeStatus){
+function setup(stripeStatus,failSave=false){
  let checkoutCount=0;
  let lock=null;
  const stripe=()=>({
@@ -20,7 +20,7 @@ function setup(stripeStatus){
   account:async()=>({stripe_customer_id:'cus_test',status:'canceled'}),
   persist:async()=>{},
   claimCheckout:async(_user,token)=>{if(lock)return{claimed:false,session_id:lock.session_id};lock={token,session_id:null};return{claimed:true}},
-  saveCheckoutSession:async(_user,token,sessionId)=>{if(!lock||lock.token!==token)throw Error('lost lock');lock.session_id=sessionId},
+  saveCheckoutSession:async(_user,token,sessionId)=>{if(!lock||lock.token!==token)throw Error('lost lock');if(failSave)throw Error('save failed');lock.session_id=sessionId},
   releaseCheckout:async(_user,token)=>{if(lock?.token===token)lock=null},
   origin:()=> 'https://accountantos-chi.vercel.app',
   handleError:(res,e)=>res.status(e.httpStatus||500).json({error:e.message}),
@@ -47,3 +47,5 @@ test('two parallel requests create at most one Checkout session',async()=>{
  assert.deepEqual([first.code,second.code].sort(),[200,409]);
  assert.equal(getCheckoutCount(),1);
 });
+
+test('ambiguous session persistence failure retains lock',async()=>{const {request,getCheckoutCount}=setup('canceled',true);assert.equal((await request()).code,500);assert.equal((await request()).code,409);assert.equal(getCheckoutCount(),1)});
