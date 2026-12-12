@@ -30,7 +30,8 @@ export default async function handler(req,res){
   try{
    session=await s.checkout.sessions.create({mode:'subscription',customer:customerId,line_items:[{price:process.env[plans[plan]],quantity:1}],client_reference_id:user.id,metadata:{user_id:user.id,checkout_lock_token:token},subscription_data:{metadata:{user_id:user.id}},success_url:origin()+'/?checkout=success',cancel_url:origin()+'/?checkout=cancel'}, {idempotencyKey:'accountantos-checkout-'+user.id+'-'+token});
    await saveCheckoutSession(user.id,token,session.id);
-  }catch(e){await releaseCheckout(user.id,token).catch(()=>{});throw e}
+  }catch(e){// Keep the lock on ambiguous provider or persistence failures; reconcile before retrying.
+   throw e}
   res.status(200).json({url:session.url});
  }catch(e){handleError(res,e)}
 }
