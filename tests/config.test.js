@@ -12,3 +12,6 @@ test('browser gets Supabase settings from the deployment, not a hardcoded projec
  assert.match(config,/SUPABASE_PUBLISHABLE_KEY/);
  assert.doesNotMatch(config,/SUPABASE_SECRET/);
 });
+
+import handler from '../api/config.js';
+test('configuration rejects a secret accidentally assigned as publishable key',()=>{const old={...process.env};try{process.env.SUPABASE_URL='https://example.supabase.co';process.env.SUPABASE_PUBLISHABLE_KEY='sb_secret_example';const res={status(n){this.code=n;return this},json(x){this.body=x;return this},setHeader(){}};handler({method:'GET'},res);assert.equal(res.code,503);assert.equal(res.body.key,undefined)}finally{process.env=old}});
