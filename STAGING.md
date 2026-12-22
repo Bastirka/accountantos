@@ -7,6 +7,13 @@ For the current launch-readiness candidate, apply `sql/checkout_lock_v1.sql` to 
 Apply `sql/access_hardening_v2.sql` after the checkout lock migration on existing staging environments. Run `sql/audit_permissions.sql` (all checks must pass) and `sql/test_staging_isolation.sql` against staging only, with the two synthetic users and one test workspace. Run `sql/test_staging_checkout_lock.sql` to verify the database lock and token checks with rollback (requires two synthetic users and no existing locks). The role-switch test exercises database RLS; it does not replace end-to-end Data API, Storage or Stripe Sandbox testing.
 
 Preview must expose the staging `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The browser fetches these safe values from `/api/config`; it must never have a hardcoded Supabase project reference.
+
+## Document Storage gate
+- In this staging project only, create a private `documents` bucket via the Storage API/dashboard (or let the server initialize it on the first valid upload). Set the 10 MiB limit and allow only `image/jpeg,image/png,application/pdf`. Do not add direct-client Storage policies; access is server-issued and signed.
+- Run `sql/audit_storage.sql` before and after the synthetic document test. A missing bucket fails the first two checks. A zero-object database makes the integrity checks vacuously pass; this is not an upload/download test.
+- Upload a harmless synthetic JPG, PNG and PDF with an authenticated test account that owns a company. Verify actual size/type match registered metadata, reload and reopen. Check another test account cannot retrieve the document, direct Storage requests are denied, and a signed download expires. Exercise invalid type/size, duplicate/replayed upload token and orphan handling. Do not upload client data.
+- New object registration is checked against Storage metadata, and new paths must match the generated UUID filename format. Existing records must use canonical owner/company paths; review any legacy incompatible paths before rollout. MIME metadata validation is not file-content or malware scanning.
+- Follow `BACKUP_RESTORE.md` before release; do not restore over shared staging or production.
 ## Smoke test
 Import invoices CSV:
 ```csv

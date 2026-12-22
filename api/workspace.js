@@ -1,4 +1,5 @@
 import {validateAllocations} from '../lib/reconciliation.js';
+import {canonicalDocumentPath,issuedDocumentPath,storedObjectMatches} from '../lib/document-storage.js';
 import {authorized,admin,account,handleError,stripe,tierFromPrice} from './_lib.js';
 const limits={starter:3,professional:15,agency:50};
 const empty=()=>({companies:[],current:'',transactions:[],invoices:[],documents:[]});
@@ -42,15 +43,19 @@ export default async function handler(req,res){
   if(companyLimit===0)return res.status(403).json({error:'Subscription plan not recognized'});
   const next=validate(req.body?.payload);
   if(!validateAllocations(next))return res.status(409).json({error:'Invalid payment allocation or duplicate record'});
-  const documentIds=new Set(),paths=new Set();
+  const documentIds=new Set(),paths=new Set(),oldDocuments=new Map((current.documents||[]).map(d=>[d.id,d])),newDocuments=[];
   for(const d of next.documents){
-    if(documentIds.has(d.id)||paths.has(d.storagePath)||!d.storagePath.startsWith(u.id+'/'+d.company+'/')|| (d.archived!==undefined&&typeof d.archived!=='boolean'))return res.status(400).json({error:'Invalid document ownership or metadata'});
+    if(documentIds.has(d.id)||paths.has(d.storagePath)||!canonicalDocumentPath(d.storagePath,u.id,d.company)|| (d.archived!==undefined&&typeof d.archived!=='boolean'))return res.status(400).json({error:'Invalid document ownership or metadata'});
     documentIds.add(d.id);paths.add(d.storagePath);
+    if(!oldDocuments.has(d.id)){
+      if(!issuedDocumentPath(d,u.id))return res.status(400).json({error:'Invalid upload ticket path'});
+      newDocuments.push(d);
+    }
     if(d.archived&&(d.status==='ready'||d.createdTransactionId))return res.status(409).json({error:'Reviewed or booked documents cannot be archived'});
   }
   for(const old of current.documents||[]){
     const updated=next.documents.find(d=>d.id===old.id);
-    if(!updated||updated.storagePath!==old.storagePath||updated.company!==old.company)return res.status(409).json({error:'Stored documents cannot be removed or reassigned'});
+    if(!updated||updated.storagePath!==old.storagePath||updated.company!==old.company||updated.size!==old.size||updated.type!==old.type)return res.status(409).json({error:'Stored documents cannot be removed, reassigned or have their file metadata changed'});
     if((old.status==='ready'||old.createdTransactionId)&&(updated.archived||updated.status!==old.status||updated.createdTransactionId!==old.createdTransactionId))return res.status(409).json({error:'Reviewed or booked documents cannot be changed in this way'});
   }
   if(next.companies.length>companyLimit)return res.status(403).json({error:'Your plan allows up to '+companyLimit+' companies'});
@@ -59,6 +64,9 @@ export default async function handler(req,res){
   const previousRevision=req.body?.updatedAt??null;
   const serverRevision=workspaceResult.data?.updated_at??null;
   if(previousRevision!==serverRevision)return res.status(409).json({error:'Data changed in another tab. Reload before saving.',code:'STALE_WORKSPACE'});
+  // Only new objects need a network check; existing immutable file metadata is preserved.
+  if(newDocuments.length>20)return res.status(413).json({error:'Too many new documents in one save'});
+  for(const doc of newDocuments)if(!await storedObjectMatches(db,doc))return res.status(409).json({error:'Uploaded document missing or metadata differs'});
   const changedAt=new Date().toISOString();
   let result;
   if(serverRevision){

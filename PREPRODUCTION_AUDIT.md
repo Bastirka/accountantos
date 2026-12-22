@@ -50,3 +50,10 @@ CSV invoices accept optional direction: purchase (negative bank payment) or sale
 - Advisor: one password-security warning (leaked password protection disabled). The documents bucket is not yet present in staging; signed upload/download lifecycle and direct Storage access tests remain pending. End-to-end Stripe Sandbox and production read-only audit remain unverified. No production changes, no live payments, no real financial records.
 
 - Local Node regression suite after SQL/template updates: 78/78 passed, including four added permission-hardening source checks. GitHub CI and release-candidate Preview must still be verified at the new commit.
+
+## 2026-12-22 document Storage review
+
+- Read-only staging inspection: Storage RLS enabled on both buckets and objects, and zero Storage policies. The documents bucket does not yet exist; 0 registered documents and 0 stored objects. Expanded `sql/audit_storage.sql` returned 6/8 true (the 2 bucket configuration checks failed; empty inventory checks are not a live upload test).
+- Hardened upload/download and workspace document registration: strict three-segment owner/company paths, UUID-format new object names, explicit non-overwrite upload tickets, actual Storage metadata size/MIME verification before registering or signing downloads, and immutable size/type for saved objects. Invalid requests no longer initialize the bucket.
+- Local Node suite 82/82 passed, including malicious-path, wrong-company, missing-object and metadata-mismatch regression tests with mocked Storage. Verification against real Storage is still required; no claim of malware scanning, orphan cleanup or full abuse prevention.
+- Storage dashboard required reauthentication; no bucket was created. Free organization plan identified. `BACKUP_RESTORE.md` specifies separate database/object backups and an isolated restore drill; no full backup or restore has been performed. No production changes.

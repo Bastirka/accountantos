@@ -1,4 +1,5 @@
 import {validateAllocations} from '../lib/reconciliation.js';
+import {canonicalDocumentPath,issuedDocumentPath,storedObjectMatches} from '../lib/document-storage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,14 +12,15 @@ const datasets=new Map();
 let billingState={status:'active',plan:'professional'};
 let stripeStatus='active';
 let stripeCustomer='cus_test';
+const storedFiles=new Map();
 const getRecord=(userId)=>datasets.get(userId)||null;
-const supabase=()=>({from:()=>({
+const supabase=()=>({storage:{from:()=>({info:async path=>storedFiles.has(path)?{data:storedFiles.get(path)}:{error:{statusCode:'404'}}})},from:()=>({
  select:()=>({eq:(_k,userId)=>({maybeSingle:async()=>({data:getRecord(userId),error:null})})}),
  insert:record=>({select:()=>({maybeSingle:async()=>{if(datasets.has(record.user_id))return {data:null,error:{code:'23505'}};datasets.set(record.user_id,record);return{data:{updated_at:record.updated_at},error:null}}})}),
  update:record=>({eq:(_key,userId)=>({eq:(_key2,old)=>({select:()=>({maybeSingle:async()=>{const prev=datasets.get(userId);if(!prev||prev.updated_at!==old)return{data:null,error:null};datasets.set(userId,{...prev,...record});return{data:{updated_at:record.updated_at},error:null}}})})})})
 })});
 const ctx=vm.createContext({
- Buffer,Date,Promise,Set,JSON,Number,Object,Error,validateAllocations,
+ Buffer,Date,Promise,Set,JSON,Number,Object,Error,validateAllocations,canonicalDocumentPath,issuedDocumentPath,storedObjectMatches,
  authorized:async req=>{const id=req.headers?.authorization?.match(/^Bearer (.+)$/)?.[1];if(!id)throw Object.assign(new Error('Sign in required'),{httpStatus:401});return{id}},
  admin:supabase,
  account:async id=>billingState,
@@ -93,7 +95,9 @@ test('Workspace rejects malformed invoice values',async()=>{
 });
 
 test('document archive ownership and booked record protections',async()=>{
- const p=payload(1);p.documents=[{id:'d1',company:'c0',name:'receipt.jpg',type:'image/jpeg',size:100,storagePath:'archive-user/c0/d1.jpg',status:'review'}];
+ const id='00000000-0000-4000-8000-000000000001',path='archive-user/c0/'+id+'-receipt.jpg';
+ const p=payload(1);p.documents=[{id,company:'c0',name:'receipt.jpg',type:'image/jpeg',size:100,storagePath:path,status:'review'}];
+ storedFiles.set(path,{size:100,contentType:'image/jpeg'});
  const first=await request('archive-user','PUT',{payload:p,updatedAt:null});assert.equal(first.code,200);
  const write=async next=>request('archive-user','PUT',{payload:next,updatedAt:datasets.get('archive-user').updated_at});
  const archived=structuredClone(p);archived.documents[0].archived=true;assert.equal((await write(archived)).code,200);
@@ -102,4 +106,20 @@ test('document archive ownership and booked record protections',async()=>{
  const removed=structuredClone(p);removed.documents=[];assert.equal((await write(removed)).code,409);
  const booked=structuredClone(p);booked.documents[0].status='ready';assert.equal((await write(booked)).code,200);
  const bypass=structuredClone(p);bypass.documents[0].archived=true;assert.equal((await write(bypass)).code,409);
+ const changed=structuredClone(booked);changed.documents[0].size=99;assert.equal((await write(changed)).code,409);
+});
+
+test('new document registration validates Storage object metadata and its ticket path',async()=>{
+ const user='document-user',id='00000000-0000-4000-8000-000000000002',path=user+'/c0/'+id+'-receipt.jpg';
+ const p=payload(1);p.documents=[{id,company:'c0',name:'receipt.jpg',type:'image/jpeg',size:100,storagePath:path,status:'review'}];
+ const write=()=>request(user,'PUT',{payload:p,updatedAt:null});
+ assert.equal((await write()).code,409,'missing object');
+ storedFiles.set(path,{size:99,contentType:'image/jpeg'});assert.equal((await write()).code,409,'wrong size');
+ storedFiles.set(path,{size:100,contentType:'application/pdf'});assert.equal((await write()).code,409,'wrong type');
+ storedFiles.set(path,{size:100,contentType:'image/jpeg'});
+ const bad=structuredClone(p);bad.documents[0].storagePath=user+'/c0/../'+id+'-receipt.jpg';
+ assert.equal((await request(user,'PUT',{payload:bad,updatedAt:null})).code,400,'ambiguous path');
+ const forged=structuredClone(p);forged.documents[0].id='unissued';
+ assert.equal((await request(user,'PUT',{payload:forged,updatedAt:null})).code,400,'ticket mismatch');
+ assert.equal((await write()).code,200,'verified object');
 });
