@@ -4,6 +4,8 @@ Before authenticated testing, configure a separate Supabase project and Stripe t
 
 For the current launch-readiness candidate, apply `sql/checkout_lock_v1.sql` to staging before its Preview deployment. It adds an additive, 24-hour per-user Checkout lock and RPCs used to prevent parallel Checkout sessions; it does not modify workspace, billing, or Auth records.
 
+Apply `sql/access_hardening_v2.sql` after the checkout lock migration on existing staging environments. Run `sql/audit_permissions.sql` (all checks must pass) and `sql/test_staging_isolation.sql` against staging only, with the two synthetic users and one test workspace. Run `sql/test_staging_checkout_lock.sql` to verify the database lock and token checks with rollback (requires two synthetic users and no existing locks). The role-switch test exercises database RLS; it does not replace end-to-end Data API, Storage or Stripe Sandbox testing.
+
 Preview must expose the staging `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The browser fetches these safe values from `/api/config`; it must never have a hardcoded Supabase project reference.
 ## Smoke test
 Import invoices CSV:

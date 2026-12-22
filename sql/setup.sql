@@ -16,10 +16,9 @@ create policy "workspace owner read" on public.workspaces for select to authenti
 -- The browser can read only its own workspace under RLS; all mutations must pass the
 -- authenticated /api/workspace server endpoint, which enforces paid plan limits.
 grant usage on schema public to authenticated, service_role;
+revoke all on public.workspaces from anon, authenticated, public;
 grant select on public.workspaces to authenticated;
-revoke insert,update,delete on public.workspaces from authenticated;
 grant select,insert,update,delete on public.workspaces to service_role;
-revoke all on public.workspaces from anon;
 
 create table if not exists public.billing_accounts(
  user_id uuid primary key references auth.users(id) on delete cascade,
@@ -34,9 +33,8 @@ create table if not exists public.billing_accounts(
 alter table public.billing_accounts enable row level security;
 drop policy if exists "billing owner read" on public.billing_accounts;
 create policy "billing owner read" on public.billing_accounts for select to authenticated using ((select auth.uid())=user_id);
+revoke all on public.billing_accounts from anon, authenticated, public;
 grant select on public.billing_accounts to authenticated;
-revoke all on public.billing_accounts from anon;
-revoke insert,update,delete on public.billing_accounts from authenticated;
 grant select,insert,update,delete on public.billing_accounts to service_role;
 
 create table if not exists public.checkout_locks(
@@ -48,7 +46,7 @@ create table if not exists public.checkout_locks(
  updated_at timestamptz not null default now()
 );
 alter table public.checkout_locks enable row level security;
-revoke all on public.checkout_locks from anon, authenticated;
+revoke all on public.checkout_locks from anon, authenticated, public;
 grant select,insert,update,delete on public.checkout_locks to service_role;
 create or replace function public.claim_checkout_lock(p_user_id uuid,p_token uuid)
 returns table(claimed boolean,session_id text) language plpgsql set search_path=public as $$
@@ -69,3 +67,9 @@ create or replace function public.release_checkout_lock(p_user_id uuid,p_token u
 returns boolean language sql set search_path=public as $$
  delete from public.checkout_locks where user_id=p_user_id and token=p_token returning true
 $$;
+revoke execute on function public.claim_checkout_lock(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.claim_checkout_lock(uuid,uuid) to service_role;
+revoke execute on function public.save_checkout_session(uuid,uuid,text) from public, anon, authenticated;
+grant execute on function public.save_checkout_session(uuid,uuid,text) to service_role;
+revoke execute on function public.release_checkout_lock(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.release_checkout_lock(uuid,uuid) to service_role;

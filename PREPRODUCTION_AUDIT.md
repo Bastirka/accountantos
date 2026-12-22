@@ -40,3 +40,13 @@ CSV invoices accept optional direction: purchase (negative bank payment) or sale
 - Fixed a release-blocking Preview defect: the browser had a hardcoded production Supabase reference, so staging users could not authenticate. Commit `8cc681b` replaces it with the deployment's browser-safe `/api/config` values.
 - Verified in the deployed Preview: both synthetic users authenticated; user A saved `Sintētisks A SIA`; after logout/login as user B, that company was not visible; after returning to A, it persisted. This proves the browser-to-staging authentication, write, reload and basic tenant-isolation path.
 - Stripe billing controls remain disabled because this Preview has no staging-only Stripe Sandbox settings. CSV/PDF OCR, invoice/reconciliation, backup/restore and mobile require separate recorded execution before beta approval.
+
+## 2026-12-22 staging database evidence
+
+- Reviewed the active isolated staging database only. The original 10 authorization checks passed; the expanded 20-check audit exposed 5 gaps: authenticated non-DML table privileges (including TRUNCATE) on workspaces and billing, plus execute grants on all 3 Checkout RPCs to unprivileged roles. The RPCs were security invoker and the checkout table already denied unprivileged access, so this is defense-in-depth, not evidence of exploitation.
+- Applied the permission-only `sql/access_hardening_v2.sql` migration on staging. No client records modified. Re-ran the expanded read-only audit: 20/20 passed. Existing owner SELECT policies and service-role writes preserved.
+- Live database role-switch test using the two pre-existing synthetic accounts: owner could read its workspace; second account could not view it. Direct client writes and anonymous reads denied by grants. Test file `sql/test_staging_isolation.sql`.
+- Live database Checkout RPC regression: service role can claim a lock, duplicate sequential claims are denied, correct-token session save and reuse work, wrong-token save/release are rejected and correct-token release works. The test runs in a rollback transaction. This is not a simultaneous real Stripe checkout test. See `sql/test_staging_checkout_lock.sql`.
+- Advisor: one password-security warning (leaked password protection disabled). The documents bucket is not yet present in staging; signed upload/download lifecycle and direct Storage access tests remain pending. End-to-end Stripe Sandbox and production read-only audit remain unverified. No production changes, no live payments, no real financial records.
+
+- Local Node regression suite after SQL/template updates: 78/78 passed, including four added permission-hardening source checks. GitHub CI and release-candidate Preview must still be verified at the new commit.

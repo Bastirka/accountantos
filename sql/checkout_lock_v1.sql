@@ -9,7 +9,7 @@ create table if not exists public.checkout_locks(
  updated_at timestamptz not null default now()
 );
 alter table public.checkout_locks enable row level security;
-revoke all on public.checkout_locks from anon, authenticated;
+revoke all on public.checkout_locks from anon, authenticated, public;
 grant select,insert,update,delete on public.checkout_locks to service_role;
 create or replace function public.claim_checkout_lock(p_user_id uuid,p_token uuid)
 returns table(claimed boolean,session_id text) language plpgsql set search_path=public as $$
@@ -30,4 +30,10 @@ create or replace function public.release_checkout_lock(p_user_id uuid,p_token u
 returns boolean language sql set search_path=public as $$
  delete from public.checkout_locks where user_id=p_user_id and token=p_token returning true
 $$;
+revoke execute on function public.claim_checkout_lock(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.claim_checkout_lock(uuid,uuid) to service_role;
+revoke execute on function public.save_checkout_session(uuid,uuid,text) from public, anon, authenticated;
+grant execute on function public.save_checkout_session(uuid,uuid,text) to service_role;
+revoke execute on function public.release_checkout_lock(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.release_checkout_lock(uuid,uuid) to service_role;
 commit;
