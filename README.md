@@ -10,7 +10,8 @@ A Latvian bookkeeping workflow SaaS MVP with Supabase Auth, per-user workspaces 
 - `sql/setup.sql` is a **secure-by-default initial schema** for a NEW environment only. Do not re-run setup against production without a reviewed backup and migration plan.
 - `sql/lockdown_workspace.sql` is the existing-project hardening migration. It revokes direct client writes to `workspaces` and billing records. All workspace writes must go through the authenticated server API.
 - `sql/normalize_workspace_v1.sql` non-destructively creates normalized company, transaction, invoice and document tables, copies legacy JSON data, verifies counts, and leaves `workspaces` untouched for rollback. Apply it only after a verified database backup.
-- `sql/audit_permissions.sql` is **read-only** and can be run in the production Supabase SQL editor. Review the ten permission checks and the policy listing; no finance data is selected.
+- `sql/audit_permissions.sql` is **read-only** and can be run in the production Supabase SQL editor. Review all permission checks, including checkout RPC execution and non-DML table privileges, and the policy listing; no finance data is selected. `sql/access_hardening_v2.sql` is an additive permission-only hardening migration for existing environments; review and test before applying to production.
+- `sql/audit_storage.sql` is a read-only aggregate Storage configuration and metadata audit. `BACKUP_RESTORE.md` documents the separate database and file backup/restore release gate.
 
 ## Current features
 - Supabase email login, email verification and per-user workspace.

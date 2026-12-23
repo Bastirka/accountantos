@@ -1,13 +1,13 @@
-import {stripe,admin,persist,tierFromPrice} from './_lib.js';
+import {stripe,admin,persist,tierFromPrice,releaseCheckout} from './_lib.js';
 export const config={api:{bodyParser:false}};
-async function raw(req){const parts=[];for await(const chunk of req)parts.push(Buffer.from(chunk));return Buffer.concat(parts)}
+async function raw(req){const parts=[];let size=0;for await(const chunk of req){const part=Buffer.from(chunk);size+=part.length;if(size>1024*1024)throw Error('Webhook body too large');parts.push(part)}return Buffer.concat(parts)}
 async function saveSubscription(subscription){
  const customerId=typeof subscription.customer==='string'?subscription.customer:subscription.customer?.id;
  if(!customerId)throw Error('Subscription missing customer');
  const db=admin();
  const {data:found,error}=await db.from('billing_accounts').select('user_id').eq('stripe_customer_id',customerId).maybeSingle();
  if(error)throw error;
- const userId=found?.user_id||subscription.metadata?.user_id;
+ const userId=found?.user_id;
  if(!userId)throw Error('Unrecognized subscription customer '+customerId);
  if(found?.user_id&&subscription.metadata?.user_id&&found.user_id!==subscription.metadata.user_id)throw Error('Customer ownership mismatch');
  const price=subscription.items?.data?.[0]?.price?.id||null;
@@ -37,6 +37,11 @@ export default async function handler(req,res){
    case 'checkout.session.async_payment_succeeded':{
     const session=event.data.object;
     if(session.mode==='subscription'&&session.subscription)await saveSubscription(await stripe().subscriptions.retrieve(session.subscription));
+    break;
+   }
+   case 'checkout.session.expired':{
+    const session=event.data.object;
+    if(session.client_reference_id&&session.metadata?.checkout_lock_token)await releaseCheckout(session.client_reference_id,session.metadata.checkout_lock_token);
     break;
    }
    case 'invoice.paid':

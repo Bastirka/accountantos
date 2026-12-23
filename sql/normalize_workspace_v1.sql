@@ -96,9 +96,8 @@ create policy "invoices owner read" on public.invoices for select to authenticat
 create policy "documents owner read" on public.documents for select to authenticated using ((select auth.uid())=user_id);
 
 grant usage on schema public to authenticated,service_role;
+revoke all on public.companies,public.transactions,public.invoices,public.documents,public.schema_migrations from anon, authenticated, public;
 grant select on public.companies,public.transactions,public.invoices,public.documents to authenticated;
-revoke insert,update,delete on public.companies,public.transactions,public.invoices,public.documents from authenticated;
-revoke all on public.companies,public.transactions,public.invoices,public.documents,public.schema_migrations from anon;
 grant select,insert,update,delete on public.companies,public.transactions,public.invoices,public.documents,public.schema_migrations to service_role;
 
 insert into public.companies(user_id,id,name)
