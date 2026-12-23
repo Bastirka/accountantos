@@ -101,3 +101,9 @@ CSV invoices accept optional direction: purchase (negative bank payment) or sale
 - The synthetic PDF was removed through the staging Storage UI; the bucket confirmed deletion of one file.
 - The two synthetic test workspaces and their auto-confirmed Auth users were removed in one targeted staging transaction. The completion result returned successfully with no rows. No production project, production deployment, or real customer record was accessed.
 - Object-byte backup/restore remains an open gate: the current immutable-document model intentionally has no delete-and-replace endpoint, so a destructive in-place "restore" would not be a valid proof. A future drill needs an isolated restore target plus an exported object manifest before beta approval.
+
+## 2026-12-23 signed-download expiry evidence
+
+- Created one additional auto-confirmed synthetic staging user and one minimal synthetic PDF only to verify the issued signed URL lifecycle. The URL fetched successfully immediately after issue (200) and, without being regenerated, returned 400 after a full 610-second wait. The ten-minute expiry is therefore verified in the deployed Preview.
+- The PDF was removed through the staging Storage UI, which confirmed deletion of one file. Its workspace and synthetic Auth user were then deleted in one targeted staging transaction, which completed successfully with no returned rows.
+- This closes the signed-download expiry gate. Object-byte backup and restore into a genuinely isolated target remains open; it was not represented as a successful restore merely by re-uploading to the same staging bucket.
