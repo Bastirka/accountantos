@@ -95,3 +95,9 @@ CSV invoices accept optional direction: purchase (negative bank payment) or sale
 - Using two auto-confirmed synthetic staging users, the deployed `launch-readiness` Preview accepted a server-issued PDF upload ticket (`200`), uploaded and registered the synthetic PDF (`200`/ `200`), and returned an owner-only signed download (`200`). Fetching that signed URL returned `200`.
 - The signed URL response declares `expiresIn: 600` (10 minutes). A separate authenticated request from the other synthetic user for the same object returned `403 Forbidden`; direct server-side cross-user denial is therefore verified.
 - The test does not yet prove rejection after a full 600-second wait. The synthetic object and the two synthetic users remain only for the pending cleanup and Storage-byte restore-manifest drill; they must be deleted before any beta approval.
+
+## 2026-12-23 staging document API cleanup
+
+- The synthetic PDF was removed through the staging Storage UI; the bucket confirmed deletion of one file.
+- The two synthetic test workspaces and their auto-confirmed Auth users were removed in one targeted staging transaction. The completion result returned successfully with no rows. No production project, production deployment, or real customer record was accessed.
+- Object-byte backup/restore remains an open gate: the current immutable-document model intentionally has no delete-and-replace endpoint, so a destructive in-place "restore" would not be a valid proof. A future drill needs an isolated restore target plus an exported object manifest before beta approval.
