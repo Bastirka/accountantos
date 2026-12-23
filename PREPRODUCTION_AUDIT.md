@@ -88,3 +88,10 @@ CSV invoices accept optional direction: purchase (negative bank payment) or sale
 - The synthetic Storage object was deleted through the Storage UI. The two synthetic Auth users and their temporary workspace records were then removed; no synthetic document-cycle data remains.
 - The live signed-download expiry, direct cross-user signed-download denial, and object-byte backup/restore manifest remain open gates. The UI isolation result is not a substitute for those API-level checks.
 - Fixed a verified staging defect: email confirmation redirects were pinned to the stale Preview alias. `authReturnUrl` now derives from `window.location.origin`, with a regression test preventing the old fixed alias from returning.
+
+## 2026-12-23 staging document API evidence
+
+- Fixed a staging access blocker in the `accountantos` Vercel project: Preview deployments had Vercel Authentication enabled, which redirected unauthenticated visitors and API checks to Vercel SSO. With explicit approval, this protection was disabled for pre-production Preview only; production was not changed.
+- Using two auto-confirmed synthetic staging users, the deployed `launch-readiness` Preview accepted a server-issued PDF upload ticket (`200`), uploaded and registered the synthetic PDF (`200`/ `200`), and returned an owner-only signed download (`200`). Fetching that signed URL returned `200`.
+- The signed URL response declares `expiresIn: 600` (10 minutes). A separate authenticated request from the other synthetic user for the same object returned `403 Forbidden`; direct server-side cross-user denial is therefore verified.
+- The test does not yet prove rejection after a full 600-second wait. The synthetic object and the two synthetic users remain only for the pending cleanup and Storage-byte restore-manifest drill; they must be deleted before any beta approval.
