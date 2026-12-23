@@ -65,3 +65,10 @@ CSV invoices accept optional direction: purchase (negative bank payment) or sale
 - An unauthenticated request to the deployed workspace API returned `401`. Unauthenticated direct REST reads of `workspaces` and `billing_accounts` also returned `401`.
 - Supabase has no performance or health advisor findings. Security advisor findings: `checkout_locks` has RLS with no client policy (expected for a server-only checkout-lock table) and leaked-password protection is disabled. The latter remains an open staging/Auth configuration action.
 - A direct authenticated cross-user REST test could not be completed safely with the available management interfaces: manually writing Auth rows created an invalid Auth state and returned an Auth database error on password login. The two temporary users and their workspaces were removed immediately; no test rows remain. Use Supabase Auth Admin/API-created synthetic users, then repeat the two-user REST and browser isolation tests.
+
+## 2026-12-23 staging document Storage configuration
+
+- Created the `documents` bucket in the isolated staging project only. It is private, limited to 10 MiB, and permits only `image/jpeg`, `image/png`, and `application/pdf`.
+- Re-ran `sql/audit_storage.sql`: 8/8 configuration and metadata checks passed. Storage RLS remains enabled and no direct-client Storage policies were added.
+- An unauthenticated synthetic JPEG upload reached the bucket MIME validation but was rejected by Storage RLS (`403`); no object was created. This verifies the server-signed access model denies direct writes.
+- Full authenticated upload, registered-metadata, signed-download, expiry and cross-user download tests remain open. They require a valid staging synthetic-user JWT or a server-issued upload ticket; deployment secret values are intentionally not retrievable through the connected environment interface.
