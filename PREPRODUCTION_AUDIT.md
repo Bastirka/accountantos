@@ -79,3 +79,12 @@ CSV invoices accept optional direction: purchase (negative bank payment) or sale
 - Row counts matched for workspace, billing, checkout-lock, Auth and Storage metadata tables. The restored database passed `sql/audit_permissions.sql` and `sql/audit_storage.sql` with all checks true.
 - The managed-only `supabase_vault` extension is unavailable in vanilla PostgreSQL, so it was excluded only from the local restore-test dump. The full source dump remains the recovery artifact for a managed Supabase target.
 - Staging had zero Storage objects; this is a successful database/metadata drill, not proof that object bytes can be exported and restored. Repeat with a synthetic uploaded document and object manifest before beta approval. The local restore database and connection material are removed after verification; the temporary dump was moved to Trash for recoverable cleanup.
+
+## 2026-12-23 staging document-cycle browser evidence
+
+- The current `launch-readiness` deployment at commit `41e4125` was READY. The legacy `accountantos-chi` alias served an older Preview and returned a browser-auth `Failed to fetch`; it must not be used as current staging evidence.
+- Created two auto-confirmed synthetic staging users and, as user A, created one synthetic company and uploaded a 1 KiB synthetic PDF through the deployed browser flow. The application displayed the stored document and PDF preview.
+- After logout/login as user B, the document inbox showed `0 documents`; user A's document was not visible. This verifies the deployed Auth, workspace registration and browser-visible tenant-isolation path using synthetic data.
+- The synthetic Storage object was deleted through the Storage UI. The two synthetic Auth users and their temporary workspace records were then removed; no synthetic document-cycle data remains.
+- The live signed-download expiry, direct cross-user signed-download denial, and object-byte backup/restore manifest remain open gates. The UI isolation result is not a substitute for those API-level checks.
+- Fixed a verified staging defect: email confirmation redirects were pinned to the stale Preview alias. `authReturnUrl` now derives from `window.location.origin`, with a regression test preventing the old fixed alias from returning.

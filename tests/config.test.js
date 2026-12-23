@@ -13,5 +13,10 @@ test('browser gets Supabase settings from the deployment, not a hardcoded projec
  assert.doesNotMatch(config,/SUPABASE_SECRET/);
 });
 
+test('auth confirmation returns to the current deployment, not a stale Preview alias',()=>{
+ assert.match(html,/const authReturnUrl=window\.location\.origin\+'\/'/);
+ assert.doesNotMatch(html,/const authReturnUrl='https:\/\/accountantos-chi\.vercel\.app\/'/);
+});
+
 import handler from '../api/config.js';
 test('configuration rejects a secret accidentally assigned as publishable key',()=>{const old={...process.env};try{process.env.SUPABASE_URL='https://example.supabase.co';process.env.SUPABASE_PUBLISHABLE_KEY='sb_secret_example';const res={status(n){this.code=n;return this},json(x){this.body=x;return this},setHeader(){}};handler({method:'GET'},res);assert.equal(res.code,503);assert.equal(res.body.key,undefined)}finally{process.env=old}});
