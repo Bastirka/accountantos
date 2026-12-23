@@ -1,6 +1,8 @@
 # AccountantOS backup / restore release gate
 
-Status: **NOT VERIFIED**. Staging uses a Free plan organization as of 2026-12-22.
+Status: **PARTIALLY VERIFIED**. A staging database and Storage-metadata restore drill
+passed on 2026-12-23 using a local disposable PostgreSQL 17 target. Staging uses a
+Free plan organization, so Supabase managed backups remain unavailable.
 Do not treat user JSON export or a database-only backup as disaster recovery. Supabase
 database backups exclude the underlying Storage file bytes.
 
@@ -40,3 +42,21 @@ database backups exclude the underlying Storage file bytes.
 - https://supabase.com/docs/guides/platform/backups
 - https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore
 - https://supabase.com/docs/guides/storage/management/download-objects
+
+## 2026-12-23 staging restore drill evidence
+
+- Created a full logical staging database dump and verified its SHA-256 digest before use.
+- A local PostgreSQL 17 target cannot install the Supabase-managed `supabase_vault`
+  extension. A second restore-test dump excluded only that provider extension and
+  restored the `public`, `auth` and `storage` schemas with their ACLs into a disposable
+  local database. This limitation does not invalidate the full source dump; it documents
+  the difference between a managed Supabase target and a vanilla PostgreSQL target.
+- Source and restored counts matched for `public.workspaces`, `public.billing_accounts`,
+  `public.checkout_locks`, `auth.users`, `auth.identities`, `storage.buckets`, and
+  `storage.objects`.
+- The restored copy passed `sql/audit_permissions.sql` and `sql/audit_storage.sql` with
+  every check true. The source had zero Storage objects, so this drill does not prove
+  object-byte export or restoration.
+- The dump, local database and temporary connection material are removed after the
+  recorded verification. A future release drill must repeat the process after a
+  synthetic document has been uploaded and include a Storage object manifest.

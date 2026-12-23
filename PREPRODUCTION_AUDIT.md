@@ -72,3 +72,10 @@ CSV invoices accept optional direction: purchase (negative bank payment) or sale
 - Re-ran `sql/audit_storage.sql`: 8/8 configuration and metadata checks passed. Storage RLS remains enabled and no direct-client Storage policies were added.
 - An unauthenticated synthetic JPEG upload reached the bucket MIME validation but was rejected by Storage RLS (`403`); no object was created. This verifies the server-signed access model denies direct writes.
 - Full authenticated upload, registered-metadata, signed-download, expiry and cross-user download tests remain open. They require a valid staging synthetic-user JWT or a server-issued upload ticket; deployment secret values are intentionally not retrievable through the connected environment interface.
+
+## 2026-12-23 local restore drill
+
+- On the Free-plan staging project, generated a full logical database dump, verified its SHA-256 digest, and restored the application schemas, Auth schema, Storage metadata and ACLs into a disposable local PostgreSQL 17 target. No production service, Live Stripe resource or customer data was used.
+- Row counts matched for workspace, billing, checkout-lock, Auth and Storage metadata tables. The restored database passed `sql/audit_permissions.sql` and `sql/audit_storage.sql` with all checks true.
+- The managed-only `supabase_vault` extension is unavailable in vanilla PostgreSQL, so it was excluded only from the local restore-test dump. The full source dump remains the recovery artifact for a managed Supabase target.
+- Staging had zero Storage objects; this is a successful database/metadata drill, not proof that object bytes can be exported and restored. Repeat with a synthetic uploaded document and object manifest before beta approval. Temporary local data and connection material are removed after verification.
