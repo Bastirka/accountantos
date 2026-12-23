@@ -57,6 +57,7 @@ database backups exclude the underlying Storage file bytes.
 - The restored copy passed `sql/audit_permissions.sql` and `sql/audit_storage.sql` with
   every check true. The source had zero Storage objects, so this drill does not prove
   object-byte export or restoration.
-- The dump, local database and temporary connection material are removed after the
-  recorded verification. A future release drill must repeat the process after a
+- The local restore database and temporary connection material are removed after the
+  recorded verification. The local dump was moved to the operator's Trash for
+  recoverable cleanup, not retained as a release backup. A future release drill must repeat the process after a
   synthetic document has been uploaded and include a Storage object manifest.
