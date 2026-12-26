@@ -1,4 +1,4 @@
-import {stripe,admin,persist,tierFromPrice,releaseCheckout} from './_lib.js';
+import {stripe,admin,persist,tierFromPrice,releaseCheckout,claimWebhookEvent,completeWebhookEvent,failWebhookEvent} from './_lib.js';
 export const config={api:{bodyParser:false}};
 async function raw(req){const parts=[];let size=0;for await(const chunk of req){const part=Buffer.from(chunk);size+=part.length;if(size>1024*1024)throw Error('Webhook body too large');parts.push(part)}return Buffer.concat(parts)}
 async function saveSubscription(subscription){
@@ -26,7 +26,14 @@ export default async function handler(req,res){
  let event;
  try{event=stripe().webhooks.constructEvent(await raw(req),req.headers['stripe-signature'],process.env.STRIPE_WEBHOOK_SECRET)}
  catch(e){console.error('Invalid Stripe signature');return res.status(400).json({error:'Invalid signature'})}
+ let claimed=false;
  try{
+  const claim=await claimWebhookEvent(event.id,event.type);
+  if(!claim?.claimed){
+   if(claim?.status==='processed')return res.status(200).json({received:true,duplicate:true});
+   return res.status(500).json({error:'Webhook event is already being processed; Stripe should retry'});
+  }
+  claimed=true;
   switch(event.type){
    case 'customer.subscription.created':
    case 'customer.subscription.updated':
@@ -48,6 +55,10 @@ export default async function handler(req,res){
    case 'invoice.payment_failed':
     await syncInvoice(event.data.object);break;
   }
+  await completeWebhookEvent(event.id);
   return res.status(200).json({received:true})
- }catch(e){console.error('Stripe webhook processing failed:',event.id,event.type,e.message);return res.status(500).json({error:'Processing failed; Stripe will retry'})}
+ }catch(e){
+  if(claimed)try{await failWebhookEvent(event.id,e.message||'Webhook processing failed')}catch(auditError){console.error('Stripe webhook audit update failed:',event.id,auditError.message)}
+  console.error('Stripe webhook processing failed:',event.id,event.type,e.message);return res.status(500).json({error:'Processing failed; Stripe will retry'})
+ }
 }
