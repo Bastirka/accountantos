@@ -24,7 +24,7 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(!['GET','PUT'].includes(req.method))return res.status(405).json({error:'Method not allowed'});
  try{
-  const u=await authorized(req);const db=admin();
+  const u=await authorized(req,'workspace');const db=admin();
   const [billingResult,workspaceResult]=await Promise.all([account(u.id),db.from('workspaces').select('payload,updated_at').eq('user_id',u.id).maybeSingle()]);
   if(workspaceResult.error)throw workspaceResult.error;
   const current=workspaceResult.data?.payload||empty();

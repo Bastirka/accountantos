@@ -1,4 +1,13 @@
 # Staging setup
+
+Apply `sql/api_limits_v1.sql` before deploying the authenticated API changes.
+Set `aos.synthetic_user_id` to an existing synthetic UUID in the same SQL session
+before running `sql/test_staging_api_limits.sql`. The test rolls back all counters.
+Each verified user has separate fixed UTC minute quotas for checkout (5), portal (10),
+billing (60), documents (60) and workspace (120). Reads and writes share a route quota.
+Exhaustion returns 429 with Retry-After 60. Quota service failures return 503.
+Invalid sessions, public config and Stripe webhooks are outside these counters.
+Use edge controls separately for anonymous traffic. Roll back the API first and retain the counters.
 Use existing accountantos preview deployments from launch-readiness; do not promote. A second Vercel project exists (accountantos-r95z), but its backend isolation is not verified. Do not delete either project.
 Before authenticated testing, configure a separate Supabase project and Stripe test account/keys in Preview only. Verify project references independently; never copy production service credentials. Apply sql/setup.sql only to the new empty database. Restrict preview access. Verify two synthetic users cannot read each other's records.
 
