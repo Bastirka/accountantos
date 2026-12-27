@@ -45,6 +45,18 @@ body>aside:not(#newSidebar),body>header:not(#newHeader),body>main:not(#newMain){
 </section></main>
 <section class="document-inbox hidden" id="documentsPanel"><div class="document-list"><div class="document-head"><div><h2>Dokumentu iesūtne</h2><p>Čeki, rēķini un citi grāmatvedības dokumenti vienuviet.</p></div><button type="button" id="toggleArchive">Arhīvs</button><span class="doc-status" id="documentCount">0 dokumenti</span></div><div class="drop-zone" id="documentDrop"><span class="material-symbols-rounded">cloud_upload</span><strong>Ievelc dokumentu šeit</strong><small>JPG, PNG vai PDF · līdz 10 MB</small><button type="button" id="chooseDocument">Izvēlēties failu</button><input class="hidden" id="documentInput" type="file" accept="image/jpeg,image/png,application/pdf" multiple></div><div style="padding:12px"><strong>Dokumentu PVN kopsavilkums (nav deklarācija)</strong><p><input type="month" id="vatMonth" aria-label="PVN mēnesis"></p><div id="vatSummary"></div><button type="button" id="exportVatSummary">Eksportēt PVN CSV</button></div><table class="document-table"><thead><tr><th></th><th>Dokuments</th><th>Statuss</th></tr></thead><tbody id="documentRows"></tbody></table></div><aside class="document-preview"><div class="preview-head"><h3 id="previewTitle">Dokumenta priekšskatījums</h3><p id="previewMeta">Izvēlies dokumentu no saraksta.</p></div><div class="preview-stage" id="previewStage"><div class="preview-empty"><span class="material-symbols-rounded">document_scanner</span><p>Augšupielādē čeku vai rēķinu, lai to apskatītu pirms apstrādes.</p></div></div><div class="ocr-output hidden" id="ocrOutput"><label for="ocrText">Nolasītais teksts</label><textarea id="ocrText" spellcheck="false" placeholder="OCR rezultāts parādīsies šeit."></textarea><small>Teksts vēl nav saglabāts grāmatvedības datos — vispirms to pārbaudi.</small><div class="extracted-card"><div class="extracted-head"><strong>Atrastie dati</strong><span id="extractionStatus">Automātisks piedāvājums</span></div><div><select id="vatRate" aria-label="PVN likme"><option value="">Izvēlies PVN likmi</option><option value="21">21%</option><option value="12">12%</option><option value="5">5%</option><option value="0">0%</option></select> <button type="button" id="calculateDocumentVat">Aprēķināt no kopsummas</button></div><div class="extracted-grid"><div class="extracted-field wide"><label for="fieldMerchant">Pārdevējs</label><input id="fieldMerchant" data-extracted="merchant"></div><div class="extracted-field"><label for="fieldDate">Datums</label><input id="fieldDate" data-extracted="date" placeholder="DD.MM.GGGG"></div><div class="extracted-field"><label for="fieldDocumentNo">Dokumenta numurs</label><input id="fieldDocumentNo" data-extracted="documentNo"></div><div class="extracted-field"><label for="fieldNet">Summa bez PVN</label><input id="fieldNet" data-extracted="net" inputmode="decimal"></div><div class="extracted-field"><label for="fieldVat">PVN</label><input id="fieldVat" data-extracted="vat" inputmode="decimal"></div><div class="extracted-field wide"><label for="fieldTotal">Kopā</label><input id="fieldTotal" data-extracted="total" inputmode="decimal"></div></div></div></div><div class="preview-actions"><button type="button" id="runOcr" disabled>Nolasīt tekstu</button><button type="button" id="createTransactionFromDocument" disabled>Izveidot darījumu</button><button type="button" id="markDocumentReady" disabled>Atzīmēt kā pārbaudītu</button><button type="button" id="archiveDocument" disabled>Noņemt no iesūtnes</button><span class="ocr-progress" id="ocrProgress"></span></div></aside></section>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@7/dist/tesseract.min.js"></script>
+<dialog id="transactionDialog" aria-labelledby="transactionTitle" style="width:min(460px,92vw);border:1px solid #d5dce5;border-radius:16px;padding:24px;color:CanvasText;background:Canvas">
+<form id="transactionForm" style="display:grid;gap:14px">
+<h2 id="transactionTitle" style="margin:0">Pievienot darījumu</h2>
+<div id="entryCompany" class="muted"></div>
+<label>Darījuma veids<select id="entryDirection" style="width:100%" required><option value="expense">Izdevumi</option><option value="income">Ieņēmumi</option></select></label>
+<label>Summa (EUR)<input id="entryAmount" style="width:100%" inputmode="decimal" placeholder="0,00" required maxlength="20" autofocus></label>
+<label>Datums<input id="entryDate" style="width:100%" type="date" required></label>
+<label>Apraksts<input id="entryDescription" style="width:100%" maxlength="500" required></label>
+<label>Atsauce (neobligāti)<input id="entryReference" style="width:100%" maxlength="220"></label>
+<div id="entryError" class="error" role="alert"></div>
+<div style="display:flex;justify-content:flex-end;gap:12px"><button type="button" class="secondary" id="entryCancel">Atcelt</button><button type="submit" id="entrySave">Saglabāt</button></div>
+</form></dialog>
 <dialog id="csvReview" aria-labelledby="csvTitle" style="width:min(780px,94vw);padding:22px;border:1px solid #ccd5de;border-radius:16px;background:Canvas;color:CanvasText">
 <h2 id="csvTitle">CSV importa pārbaude</h2>
 <p id="csvSummary" aria-live="polite"></p>
@@ -177,12 +189,14 @@ async function save(){if(!user)throw Error('Not signed in');if(isSaving)throw Er
 let sessionGeneration=0;
 async function start(u){
  const generation=++sessionGeneration;
+ searchTerm=$('globalSearch').value='';selectedTransactionId=null;
  user=u;db=empty();showArchive=false;$('toggleArchive').textContent='Arhīvs';documents=[];selectedDocumentId=null;workspaceRevision=null;window.companyLimit=0;render();
  $('billingState').textContent='';
  window.billingReady=false;
  $('manageBilling').disabled=true;
  document.querySelectorAll('[data-plan]').forEach(b=>b.disabled=true);
  if($('csvReview').open)$('csvCancel').click();
+ if($('transactionDialog').open)$('transactionDialog').close();
  if($('invoiceEditor').open)$('invoiceEditor').close();
  $('email').value='';$('password').value='';$('companyName').value='';$('csv').value='';
  $('authmsg').textContent='';$('billingMessage').textContent='';
@@ -439,7 +453,61 @@ $('ocrText').oninput=e=>{const doc=documents.find(d=>d.id===selectedDocumentId);
 $('ocrText').onchange=async e=>{const doc=documents.find(d=>d.id===selectedDocumentId);if(!doc)return;doc.extracted=parseReceiptText(e.target.value);try{await saveDocumentState()}catch(error){msg(error.message,true)}renderDocuments()};
 document.querySelectorAll('[data-extracted]').forEach(input=>{input.oninput=e=>{const doc=documents.find(d=>d.id===selectedDocumentId);if(!doc)return;ensureExtracted(doc)[e.target.dataset.extracted]=e.target.value;$('extractionStatus').textContent='Manuāli labots'};input.onchange=async()=>{try{await saveDocumentState()}catch(error){msg(error.message,true)}}});
 $('markDocumentReady').onclick=async()=>{const doc=documents.find(d=>d.id===selectedDocumentId);if(!doc)return;doc.vatDate=normalizedReceiptDate(ensureExtracted(doc).date);doc.status='ready';try{await saveDocumentState();renderDocuments()}catch(error){doc.status='review';renderDocuments();msg(error.message,true)}};
-$('addTransaction').onclick=()=>msg('Manuāla darījuma pievienošana būs nākamajā versijā. Pašlaik izmanto CSV importu.');
+function manualEntry(fields,company){
+ const cents=parseMoneyCents(fields.amount);
+ if(cents===null||cents<=0)throw Error('Ievadi pozitīvu summu ar ne vairāk kā divām zīmēm aiz komata.');
+ const date=normalizedReceiptDate(fields.date);
+ if(!date)throw Error('Pārbaudi darījuma datumu.');
+ const description=fields.description.trim(),reference=fields.reference.trim();
+ if(!description)throw Error('Ievadi darījuma aprakstu.');
+ if(!['income','expense'].includes(fields.direction))throw Error('Izvēlies darījuma veidu.');
+ return {company,date,description,reference,amount:(fields.direction==='expense'?-cents:cents)/100,reviewStatus:'pending'};
+}
+$('addTransaction').onclick=()=>{
+ const company=db.companies.find(c=>c.id===db.current);
+ if(!company){showView('settings');$('companyName').focus();return}
+ const dialog=$('transactionDialog'),form=$('transactionForm'),button=$('entrySave'),cancel=$('entryCancel');
+ const workspace=db,session=user;
+ form.reset();
+ $('entryCompany').textContent=company.name;
+ $('entryDate').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+ $('entryError').textContent='';
+ button.disabled=cancel.disabled=false;
+ cancel.onclick=()=>dialog.close();
+ dialog.oncancel=e=>{if(button.disabled)e.preventDefault()};
+ dialog.onclose=()=>form.reset();
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  if(button.disabled||session!==user||workspace!==db||company.id!==db.current)return;
+  $('entryError').textContent='';
+  let entry;
+  try{
+   entry=manualEntry({amount:$('entryAmount').value,date:$('entryDate').value,description:$('entryDescription').value,
+    reference:$('entryReference').value,direction:$('entryDirection').value},company.id);
+  }catch(error){$('entryError').textContent=error.message;return}
+  const duplicate=db.transactions.some(t=>t.company===entry.company&&t.date===entry.date&&t.amount===entry.amount&&
+   t.description.trim().toLowerCase()===entry.description.toLowerCase()&&(t.reference||'').trim().toLowerCase()===entry.reference.toLowerCase());
+  if(duplicate&&!confirm('Šāds darījums jau ir sarakstā. Vai pievienot vēl vienu?'))return;
+  button.disabled=cancel.disabled=true;
+  entry.id=crypto.randomUUID();
+  workspace.transactions.unshift(entry);
+  try{if(!previewMode)await save()}
+  catch(error){
+   if(workspace!==db||session!==user)return;
+   workspace.transactions=workspace.transactions.filter(t=>t!==entry);
+   $('entryError').textContent=error.message;
+   button.disabled=cancel.disabled=false;
+   return;
+  }
+  if(workspace!==db||session!==user)return;
+  dialog.close();
+  searchTerm=$('globalSearch').value='';
+  activeFilter='all';selectedTransactionId=entry.id;
+  document.querySelectorAll('.review-tab').forEach(tab=>tab.classList.toggle('active',tab.dataset.filter==='all'));
+  render();showView('transactions');
+ };
+ dialog.showModal();
+};
 $('statusToolbar').onclick=()=>msg('Izvēlies darījumu un maini statusu saskaņošanas panelī.');
 const initial=previewMode?{id:'preview-user',email:'preview@accountantos.lv'}:(await sb.auth.getUser()).data.user;
 const initialLoad=start(initial);
