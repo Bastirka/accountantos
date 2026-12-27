@@ -35,3 +35,37 @@ test('Empty CSV has no data',()=>assert.equal(parse('  ').length,0));
 
 test('bank identifier header normalizes to lowercase',()=>assert.equal(parse('date,description,amount,reference,bankTransactionId\n2026-12-01,Payment,10,REF,BANK-1')[0].banktransactionid,'BANK-1'));
 test('import maps only allowed fields and validates money',()=>{assert.match(html,/const amountCents=parseMoneyCents\(record\[numeric\]\)/);assert.match(html,/Object\.fromEntries\(fields\.map\(k=>\[k,k===numeric\?amount:record\[k\]\]\)\)/);assert.match(html,/record\.banktransactionid/)});
+
+import {parseMoneyCents} from '../lib/vat.js';
+import {randomUUID} from 'node:crypto';
+
+function bankImport(){
+ const db={current:'a',transactions:[]};
+ const ui={import:{},csv:{},importType:{value:'transactions'}};
+ const context={db,$:id=>ui[id],parseCSV:parse,parseMoneyCents,structuredClone,crypto:{randomUUID},
+  save:async()=>{},render(){},msg(message,error){if(error)throw Error(message)}};
+ vm.runInNewContext(html.slice(to,html.indexOf("$('sample').onclick",to)),context);
+ return {db,async run(...ids){
+  const rows=ids.map(id=>'2026-12-01,Payment,10,REF,'+id);
+  ui.csv.files=[{text:async()=>['date,description,amount,reference,bankTransactionId',...rows].join('\n')}];
+  await ui.import.onclick();
+ }};
+}
+test('distinct bank IDs survive identical details and repeated imports',async()=>{
+ const {db,run}=bankImport();
+ await run('A','A','B');
+ assert.deepEqual(db.transactions.map(t=>t.bankTransactionId),['A','B']);
+ await run('B','A','C');
+ assert.deepEqual(db.transactions.map(t=>t.bankTransactionId),['A','B','C']);
+ db.current='b';
+ await run('A');
+ assert.equal(db.transactions.length,4);
+});
+test('missing bank IDs retain the details fallback in either import order',async()=>{
+ for(const ids of [['','A'],['A',''],['','']]){
+  const {db,run}=bankImport();
+  await run(...ids);
+  await run(...ids);
+  assert.equal(db.transactions.length,1);
+ }
+});
