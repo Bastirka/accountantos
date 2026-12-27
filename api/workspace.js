@@ -3,6 +3,22 @@ import {canonicalDocumentPath,issuedDocumentPath,storedObjectMatches} from '../l
 import {authorized,admin,account,handleError,stripe,tierFromPrice} from './_lib.js';
 const limits={starter:3,professional:15,agency:50};
 const empty=()=>({companies:[],current:'',transactions:[],invoices:[],documents:[]});
+function validateFinancialRows(rows,previous,field){
+ const byId=new Map((previous||[]).map(row=>[row.id,row]));
+ for(const row of rows){
+  const old=byId.get(row.id);
+  // Allow unchanged legacy fields while users correct records incrementally.
+  const sameRecord=old&&old.company===row.company;
+  if(!sameRecord||row.date!==old.date){
+   const date=new Date(row.date+'T00:00:00Z');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(row.date)||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==row.date)
+    throw Object.assign(new Error('Invalid calendar date'),{httpStatus:400});
+  }
+  const value=row[field];
+  if((!sameRecord||value!==old[field])&&(Math.abs(value)>1e9||Math.round(value*100)/100!==value))
+   throw Object.assign(new Error('Invalid monetary amount'),{httpStatus:400});
+ }
+}
 function validate(payload){
  if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Object.assign(new Error('Invalid workspace'),{httpStatus:400});
  for(const k of ['companies','transactions','invoices','documents'])if(!Array.isArray(payload[k]))throw Object.assign(new Error('Invalid '+k),{httpStatus:400});
@@ -42,6 +58,8 @@ export default async function handler(req,res){
   if(req.method==='GET')return res.status(200).json({payload:current,updatedAt:workspaceResult.data?.updated_at||null,tier:tier||'evaluation',companyLimit});
   if(companyLimit===0)return res.status(403).json({error:'Subscription plan not recognized'});
   const next=validate(req.body?.payload);
+  validateFinancialRows(next.transactions,current.transactions,'amount');
+  validateFinancialRows(next.invoices,current.invoices,'total');
   if(!validateAllocations(next))return res.status(409).json({error:'Invalid payment allocation or duplicate record'});
   const documentIds=new Set(),paths=new Set(),oldDocuments=new Map((current.documents||[]).map(d=>[d.id,d])),newDocuments=[];
   for(const d of next.documents){
