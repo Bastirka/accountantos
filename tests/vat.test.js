@@ -20,3 +20,12 @@ test('VAT export uses Latvian decimal formatting and UTF-8 BOM',()=>{
 });
 
 test('VAT summary rejects impossible calendar dates',()=>{const d={company:'a',status:'ready',vatDate:'2026-02-30',extracted:{net:'100',vat:'21',total:'121'}};assert.deepEqual(summarizeDocumentVat([d],'a','2026-02'),{net:0,vat:0,gross:0,count:0,excluded:1});assert.equal(summarizeDocumentVat([{...d,vatDate:'2028-02-29'}],'a','2028-02').count,1)});
+
+test('money parser accepts grouped thousands but never joins separate amounts',()=>{
+ for(const value of ['1 2','10 20','1 234 56','12,3 4','12\n345','1\t234','1234 567']){
+  assert.equal(parseMoneyCents(value),null,value);
+ }
+ for(const space of [' ','\u00a0','\u202f']){
+  assert.equal(parseMoneyCents(' -1'+space+'234'+space+'567,89 '),-123456789);
+ }
+});
