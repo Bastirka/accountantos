@@ -39,10 +39,12 @@ test('import maps only allowed fields and validates money',()=>{assert.match(htm
 import {parseMoneyCents} from '../lib/vat.js';
 import {randomUUID} from 'node:crypto';
 
-function bankImport(){
+function bankImport(decide=ui=>ui.csvConfirm.onclick()){
  const db={current:'a',transactions:[]};
  const ui={import:{},csv:{},importType:{value:'transactions'}};
- const context={db,$:id=>ui[id],parseCSV:parse,parseMoneyCents,structuredClone,crypto:{randomUUID},
+ const element=()=>({style:{},children:[],append(child){this.children.push(child)},replaceChildren(){this.children=[]},focus(){}});
+ Object.assign(ui,{csvReview:{showModal(){queueMicrotask(()=>decide(ui,db))},close(){}},csvList:element(),csvSummary:element(),csvConfirm:element(),csvCancel:element()});
+ const context={db,user:{},workspaceRevision:1,document:{createElement:element},fmt:String,$:id=>ui[id],parseCSV:parse,parseMoneyCents,structuredClone,crypto:{randomUUID},
   save:async()=>{},render(){},msg(message,error){if(error)throw Error(message)}};
  vm.runInNewContext(html.slice(to,html.indexOf("$('sample').onclick",to)),context);
  return {db,async run(...ids){
@@ -68,4 +70,33 @@ test('missing bank IDs retain the details fallback in either import order',async
   await run(...ids);
   assert.equal(db.transactions.length,1);
  }
+});
+test('cancel leaves the workspace unchanged before and after preview',async()=>{
+ const {db,run}=bankImport((ui,state)=>{
+  assert.equal(state.transactions.length,0);
+  ui.csvCancel.onclick();
+ });
+ await run('A','B');
+ assert.equal(db.transactions.length,0);
+});
+test('only uncertain matches can be explicitly added',async()=>{
+ const {db,run}=bankImport(ui=>{
+  const [fresh,locked,possible]=ui.csvList.children;
+  assert.equal(fresh.children.length,1);
+  assert.equal(locked.children.length,1);
+  assert.match(ui.csvSummary.textContent,/Importēs: 1/);
+  const check=possible.children[0];
+  assert.equal(check.type,'checkbox');
+  check.checked=true;
+  check.onchange();
+  assert.match(ui.csvSummary.textContent,/Importēs: 2/);
+  ui.csvConfirm.onclick();
+ });
+ await run('A','A','');
+ assert.equal(db.transactions.length,2);
+});
+test('company switch invalidates an open preview',async()=>{
+ const {db,run}=bankImport((ui,state)=>{state.current='b';ui.csvConfirm.onclick()});
+ await assert.rejects(run('A'),/Dati mainījušies/);
+ assert.equal(db.transactions.length,0);
 });
