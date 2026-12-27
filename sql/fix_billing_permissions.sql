@@ -3,10 +3,9 @@
 -- Does NOT give browser users permission to modify subscriptions.
 begin;
 grant usage on schema public to authenticated, service_role;
-grant select on table public.billing_accounts to authenticated;
 grant select, insert, update on table public.billing_accounts to service_role;
-revoke all on table public.billing_accounts from anon;
-revoke insert, update, delete on table public.billing_accounts from authenticated;
+revoke all on table public.billing_accounts from anon, authenticated, public;
+grant select on table public.billing_accounts to authenticated;
 alter table public.billing_accounts enable row level security;
 drop policy if exists "billing owner read" on public.billing_accounts;
 create policy "billing owner read"

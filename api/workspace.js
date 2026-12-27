@@ -1,6 +1,24 @@
+import {validateAllocations} from '../lib/reconciliation.js';
+import {canonicalDocumentPath,issuedDocumentPath,storedObjectMatches} from '../lib/document-storage.js';
 import {authorized,admin,account,handleError,stripe,tierFromPrice} from './_lib.js';
 const limits={starter:3,professional:15,agency:50};
 const empty=()=>({companies:[],current:'',transactions:[],invoices:[],documents:[]});
+function validateFinancialRows(rows,previous,field){
+ const byId=new Map((previous||[]).map(row=>[row.id,row]));
+ for(const row of rows){
+  const old=byId.get(row.id);
+  // Allow unchanged legacy fields while users correct records incrementally.
+  const sameRecord=old&&old.company===row.company;
+  if(!sameRecord||row.date!==old.date){
+   const date=new Date(row.date+'T00:00:00Z');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(row.date)||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==row.date)
+    throw Object.assign(new Error('Invalid calendar date'),{httpStatus:400});
+  }
+  const value=row[field];
+  if((!sameRecord||value!==old[field])&&(Math.abs(value)>1e9||Math.round(value*100)/100!==value))
+   throw Object.assign(new Error('Invalid monetary amount'),{httpStatus:400});
+ }
+}
 function validate(payload){
  if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Object.assign(new Error('Invalid workspace'),{httpStatus:400});
  for(const k of ['companies','transactions','invoices','documents'])if(!Array.isArray(payload[k]))throw Object.assign(new Error('Invalid '+k),{httpStatus:400});
@@ -22,7 +40,7 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(!['GET','PUT'].includes(req.method))return res.status(405).json({error:'Method not allowed'});
  try{
-  const u=await authorized(req);const db=admin();
+  const u=await authorized(req,'workspace');const db=admin();
   const [billingResult,workspaceResult]=await Promise.all([account(u.id),db.from('workspaces').select('payload,updated_at').eq('user_id',u.id).maybeSingle()]);
   if(workspaceResult.error)throw workspaceResult.error;
   const current=workspaceResult.data?.payload||empty();
@@ -40,12 +58,33 @@ export default async function handler(req,res){
   if(req.method==='GET')return res.status(200).json({payload:current,updatedAt:workspaceResult.data?.updated_at||null,tier:tier||'evaluation',companyLimit});
   if(companyLimit===0)return res.status(403).json({error:'Subscription plan not recognized'});
   const next=validate(req.body?.payload);
+  validateFinancialRows(next.transactions,current.transactions,'amount');
+  validateFinancialRows(next.invoices,current.invoices,'total');
+  if(!validateAllocations(next))return res.status(409).json({error:'Invalid payment allocation or duplicate record'});
+  const documentIds=new Set(),paths=new Set(),oldDocuments=new Map((current.documents||[]).map(d=>[d.id,d])),newDocuments=[];
+  for(const d of next.documents){
+    if(documentIds.has(d.id)||paths.has(d.storagePath)||!canonicalDocumentPath(d.storagePath,u.id,d.company)|| (d.archived!==undefined&&typeof d.archived!=='boolean'))return res.status(400).json({error:'Invalid document ownership or metadata'});
+    documentIds.add(d.id);paths.add(d.storagePath);
+    if(!oldDocuments.has(d.id)){
+      if(!issuedDocumentPath(d,u.id))return res.status(400).json({error:'Invalid upload ticket path'});
+      newDocuments.push(d);
+    }
+    if(d.archived&&(d.status==='ready'||d.createdTransactionId))return res.status(409).json({error:'Reviewed or booked documents cannot be archived'});
+  }
+  for(const old of current.documents||[]){
+    const updated=next.documents.find(d=>d.id===old.id);
+    if(!updated||updated.storagePath!==old.storagePath||updated.company!==old.company||updated.size!==old.size||updated.type!==old.type)return res.status(409).json({error:'Stored documents cannot be removed, reassigned or have their file metadata changed'});
+    if((old.status==='ready'||old.createdTransactionId)&&(updated.archived||updated.status!==old.status||updated.createdTransactionId!==old.createdTransactionId))return res.status(409).json({error:'Reviewed or booked documents cannot be changed in this way'});
+  }
   if(next.companies.length>companyLimit)return res.status(403).json({error:'Your plan allows up to '+companyLimit+' companies'});
   if(!tier && (next.transactions.length>30||next.invoices.length>30))return res.status(403).json({error:'Evaluation limit: up to 30 transactions and invoices'});
   // Compare-and-swap prevents silent overwrites when two tabs edit the same workspace.
   const previousRevision=req.body?.updatedAt??null;
   const serverRevision=workspaceResult.data?.updated_at??null;
   if(previousRevision!==serverRevision)return res.status(409).json({error:'Data changed in another tab. Reload before saving.',code:'STALE_WORKSPACE'});
+  // Only new objects need a network check; existing immutable file metadata is preserved.
+  if(newDocuments.length>20)return res.status(413).json({error:'Too many new documents in one save'});
+  for(const doc of newDocuments)if(!await storedObjectMatches(db,doc))return res.status(409).json({error:'Uploaded document missing or metadata differs'});
   const changedAt=new Date().toISOString();
   let result;
   if(serverRevision){
