@@ -21,7 +21,7 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(req.method!=='POST')return res.status(405).json({error:'Method not allowed'});
  try{
-  const user=await authorized(req),db=admin(),action=String(req.query?.action||req.body?.action||'');
+  const user=await authorized(req,'documents'),db=admin(),action=String(req.query?.action||req.body?.action||'');
   if(action==='upload'){
    const {name,type,size,company}=req.body||{};
    if(typeof name!=='string'||!name.trim()||name.length>220)bad('Invalid document name');
