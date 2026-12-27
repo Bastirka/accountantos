@@ -123,3 +123,25 @@ test('new document registration validates Storage object metadata and its ticket
  assert.equal((await request(user,'PUT',{payload:forged,updatedAt:null})).code,400,'ticket mismatch');
  assert.equal((await write()).code,200,'verified object');
 });
+
+test('unmatched financial rows require real calendar dates and whole cents',async()=>{
+ for(const kind of ['transactions','invoices']){
+  const field=kind==='transactions'?'amount':'total';
+  for(const [date,value,code] of [['2026-02-29',10,400],['2026-11-31',10,400],['2026-12-01',0.001,400],['2026-12-01',1.00000001,400],['2026-12-01',1000000000.01,400],['2024-02-29',-10.12,200],['2026-12-01',999999999.99,200]]){
+   const base=payload(1);
+   base[kind].push({id:'1',company:'c0',description:'Test',number:'1',partner:'Test',date,[field]:value});
+   const result=await request(kind+date+value,'PUT',{payload:base,updatedAt:null});
+   assert.equal(result.code,code,kind+' '+date+' '+value);
+  }
+ }
+});
+test('existing invalid financial fields can be corrected without blocking unrelated saves',async()=>{
+ const base=payload(1),user='legacy-money';
+ base.transactions.push({id:'old',company:'c0',description:'Old',date:'2026-02-30',amount:1.123});
+ datasets.set(user,{user_id:user,payload:structuredClone(base),updated_at:'2026-01-01T00:00:00Z'});
+ for(const [change,code] of [[{description:'Updated'},200],[{amount:1.124},400],[{amount:1.12},200],[{date:'2026-02-28'},200]]){
+  Object.assign(base.transactions[0],change);
+  const result=await request(user,'PUT',{payload:structuredClone(base),updatedAt:getRecord(user).updated_at});
+  assert.equal(result.code,code);
+ }
+});
