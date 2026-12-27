@@ -107,3 +107,13 @@ CSV invoices accept optional direction: purchase (negative bank payment) or sale
 - Created one additional auto-confirmed synthetic staging user and one minimal synthetic PDF only to verify the issued signed URL lifecycle. The URL fetched successfully immediately after issue (200) and, without being regenerated, returned 400 after a full 610-second wait. The ten-minute expiry is therefore verified in the deployed Preview.
 - The PDF was removed through the staging Storage UI, which confirmed deletion of one file. Its workspace and synthetic Auth user were then deleted in one targeted staging transaction, which completed successfully with no returned rows.
 - This closes the signed-download expiry gate. Object-byte backup and restore into a genuinely isolated target remains open; it was not represented as a successful restore merely by re-uploading to the same staging bucket.
+
+## 2026-12-26 Stripe Sandbox cycle
+
+Tested the launch-readiness Preview (e4a217d) with isolated staging Auth and one synthetic customer linked to a Stripe test clock. PR #15 was still open. These results do not validate its event ledger in the deployed API.
+
+- Evaluation allowed one company and rejected a two-company write (403). Checkout returned a Stripe URL (200). The session was expired without submitting the hosted form.
+- Created a separate Starter subscription through the Sandbox API. The initial EUR 19 invoice and first renewal were paid in test mode. The Preview reported active, allowed three companies, accepted the two-company write (200), refused duplicate Checkout (409) and issued a portal URL (200).
+- A simulated renewal decline left an open invoice and past_due status. The Preview returned evaluation and blocked the same write (403). Paying that invoice with a successful test method restored active status and writes (200). Billing briefly lagged behind workspace access during recovery.
+- Scheduled cancellation took effect at period end. Stripe and the Preview reported canceled. Workspace reads succeeded with a one-company limit and the two-company write returned 403.
+- The synthetic staging user and workspace remain for repeat testing. Hosted checkout completion, portal interactions, and deployed PR #15 replay behavior remain unverified.
