@@ -61,3 +61,13 @@ Status: **NOT APPROVED for storage of real client financial data or collecting L
 - Made `sql/setup.sql` secure by default for new environments: authenticated users receive owner-scoped read privilege only, and direct INSERT/UPDATE/DELETE to workspaces are revoked. No SQL migrations were automatically executed in the live Supabase project.
 - Current Vercel production deployment was confirmed READY after these code changes.
 - **Outstanding:** Run `sql/audit_permissions.sql` against the live Supabase project and inspect its result. Do not run `sql/setup.sql` against production without backup and migration review. Restore drill, CI test execution confirmation for newly added tests, and Stripe Live checks remain open.
+
+# Workspace revision concurrency
+
+Workspace saves use the stored `updated_at` value as a compare-and-swap revision.
+Each successful update advances that timestamp by at least one millisecond, even
+when requests share a clock tick or the application clock is behind the stored
+revision. This prevents a stale client from reusing an unchanged revision after
+a successful write. The API still rejects updates whose database comparison
+fails; this is not a substitute for database backups or a financial audit log.
+

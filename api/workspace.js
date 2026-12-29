@@ -85,7 +85,12 @@ export default async function handler(req,res){
   // Only new objects need a network check; existing immutable file metadata is preserved.
   if(newDocuments.length>20)return res.status(413).json({error:'Too many new documents in one save'});
   for(const doc of newDocuments)if(!await storedObjectMatches(db,doc))return res.status(409).json({error:'Uploaded document missing or metadata differs'});
-  const changedAt=new Date().toISOString();
+  // The revision must change even for writes in the same millisecond or when
+  // the application clock is behind the stored timestamp. PostgreSQL may
+  // return microseconds; advancing the parsed millisecond clears those too.
+  const previousMillis=serverRevision===null?null:Date.parse(serverRevision);
+  if(previousMillis!==null&&!Number.isFinite(previousMillis))throw new Error('Invalid stored workspace revision');
+  const changedAt=new Date(Math.max(new Date().getTime(),previousMillis===null?0:previousMillis+1)).toISOString();
   let result;
   if(serverRevision){
     result=await db.from('workspaces').update({payload:next,updated_at:changedAt})
@@ -100,3 +105,4 @@ export default async function handler(req,res){
   res.status(200).json({saved:true,updatedAt:result.data.updated_at,companyLimit});
  }catch(e){handleError(res,e)}
 }
+

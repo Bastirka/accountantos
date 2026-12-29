@@ -50,6 +50,30 @@ test('Outdated revision cannot overwrite newer records',async()=>{
  const stale='2020-01-01T00:00:00.000Z';
  assert.equal((await request('alice','PUT',{payload:payload(1),updatedAt:stale})).code,409);
 });
+test('workspace revisions advance even when the clock is behind or two writes share a millisecond',async()=>{
+ const user='revision-collision',previous='2099-01-01T00:00:00.123456Z';
+ datasets.set(user,{user_id:user,payload:payload(1),updated_at:previous});
+ const first=await request(user,'PUT',{payload:payload(2),updatedAt:previous});
+ assert.equal(first.code,200);
+ assert.ok(Date.parse(first.body.updatedAt)>Date.parse(previous));
+ const stale=await request(user,'PUT',{payload:payload(1),updatedAt:previous});
+ assert.equal(stale.code,409);
+ assert.equal(datasets.get(user).payload.companies.length,2);
+});
+test('a stale save cannot overwrite a write made in the same millisecond',async()=>{
+ const user='same-millisecond',revision='2026-12-29T12:00:00.123Z';
+ const RealDate=ctx.Date;
+ ctx.Date=class extends RealDate {constructor(...args){super(...(args.length?args:[revision]))}};
+ try{
+  datasets.set(user,{user_id:user,payload:payload(1),updated_at:revision});
+  const first=await request(user,'PUT',{payload:payload(2),updatedAt:revision});
+  assert.equal(first.code,200);
+  assert.notEqual(first.body.updatedAt,revision);
+  const second=await request(user,'PUT',{payload:payload(1),updatedAt:revision});
+  assert.equal(second.code,409);
+  assert.equal(datasets.get(user).payload.companies.length,2);
+ }finally{ctx.Date=RealDate}
+});
 
 test('Canceled Stripe subscription overrides stale Professional billing status',async()=>{
  billingState={status:'active',plan:'professional',stripe_customer_id:'cus_test',stripe_subscription_id:'sub_test'};
@@ -145,3 +169,4 @@ test('existing invalid financial fields can be corrected without blocking unrela
   assert.equal(result.code,code);
  }
 });
+
